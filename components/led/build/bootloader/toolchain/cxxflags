@@ -1,8 +1,0 @@
-"-specs=/home/prithvi/Documents/prithvi-utilities/lst_asgn/Lifespark-Technologies-Assignment/components/led/build/bootloader/specs/picolibc.specs"
--D__PICOLIBC_ERRNO_FUNCTION=__errno
--Wno-frame-address
--mlongcalls
--fno-builtin-memcpy
--fno-builtin-memset
--fno-builtin-bzero
--fno-rtti

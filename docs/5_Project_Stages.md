@@ -4,7 +4,7 @@ The project is built in stages. Each stage adds only one new part to the previou
 
 | Stage | What is added | How I check it | Status |
 |---|---|---|---|
-| 1 | LED blinks using a simple program | LED is blinking, and the log is seen on the laptop | Pending |
+| 1 | LED blinks using a simple program | LED is blinking, and the log is seen on the laptop | Completed |
 | 2 | Wi-Fi, and a test message sent to AWS every second over MQTT | The message is seen on the AWS console while the LED is blinking | Pending |
 | 3 | Two hardware timers: one for the sample pin (2 ms) and one for the LED (100 ms). Made-up readings go through the queue to AWS | 10 messages per second reach AWS, and no serial number is missing | Pending |
 | 4 | STM32F407 and DS3231 to measure the timing | It shows gaps of 2 ms and 100 ms | Pending |

@@ -1,0 +1,8 @@
+build/
+sdkconfig
+sdkconfig.old
+managed_components/
+certs/
+*.pem
+*.key
+*.crt
