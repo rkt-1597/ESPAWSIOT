@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width">
+  <title>ESP32 LED</title>
+  <style>
+    h1 { font-size: 70px; margin: 10px 0; }
+    td, th { padding: 4px 12px; text-align: left; }
+    .ON  { background: red;  width: 40px; }
+    .OFF { background: blue; width: 40px; }
+  </style>
+</head>
+<body>
+  <h2>LED state</h2>
+  <h1 id="state">-</h1>
+  <p>Time since startup: <span id="time">-</span> s</p>
+  <p>Firmware version: <span id="version">-</span></p>
+
+  <p>Last 10 changes:</p>
+  <table>
+    <thead>
+      <tr><th>Time (s)</th><th>State</th><th></th></tr>
+    </thead>
+    <tbody id="list"></tbody>
+  </table>
+
+  <script>
+    var ws = new WebSocket("ws://" + location.host + "/ws");
+    var list = [];
+
+    // Example of a message: 1.0 ON 12500123
+    ws.onmessage = function (event) {
+      var parts = event.data.split(" ");
+      var state = parts[1];
+      var time = (parts[2] / 1000000).toFixed(4);
+
+      // Newest change on the top. The class ON or OFF gives the colour
+      list.unshift("<tr><td>" + time + "</td><td>" + state + "</td><td class='" + state + "'></td></tr>");
+      list = list.slice(0, 10);
+
+      document.getElementById("version").innerHTML = parts[0];
+      document.getElementById("state").innerHTML = state;
+      document.getElementById("time").innerHTML = time;
+      document.getElementById("list").innerHTML = list.join("");
+    };
+
+    ws.onclose = function () {
+      document.getElementById("state").innerHTML = "Disconnected, refresh the page";
+    };
+  </script>
+</body>
+</html>

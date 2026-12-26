@@ -1,10 +1,19 @@
 #include <stdio.h>
+
 #include "driver/gpio.h"
 #include "esp_attr.h"
 #include "sdkconfig.h"
 #include "led.h"
 #include "driver/gptimer.h"
 #include "esp_log.h"
+#include "esp_timer.h"
+
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
+
+#define LED_QUEUE_LENGTH 50       /* 5 seconds, since the LED changes 10 times per second */
+
+static QueueHandle_t led_queue = NULL;
 
 static const char *TAG = "led_component";
 
@@ -28,14 +37,22 @@ static void configure_led(void)
 static bool IRAM_ATTR led_timer_cb(gptimer_handle_t timer, const gptimer_alarm_event_data_t *edata, void *user_data)
 {
     led_state = !led_state;
-    gpio_set_level(LED_GPIO, led_state);
-    return false;   /* No task has to be woken up */
+    gpio_set_level(LED_GPIO, led_state);    
+
+    /* For the web page. If the queue is full, this change is not added */
+    BaseType_t high_task_awoken = pdFALSE;
+    led_change_t change = { .time_us = esp_timer_get_time(), .state = led_state };
+    xQueueSendFromISR(led_queue, &change, &high_task_awoken);
+    return (high_task_awoken == pdTRUE);
 }
 
 void led_init(void)
 {
     // Configure GPIO for LED
     configure_led();
+
+    led_queue = xQueueCreate(LED_QUEUE_LENGTH, sizeof(led_change_t));
+    ESP_ERROR_CHECK(led_queue ? ESP_OK : ESP_ERR_NO_MEM);
 
     // Configure timer
     gptimer_config_t timer_config = {
@@ -66,4 +83,9 @@ void led_init(void)
 void led_start(void)
 {
     ESP_ERROR_CHECK(gptimer_start(led_timer));
+}
+
+void led_get(led_change_t *change)
+{
+    xQueueReceive(led_queue, change, portMAX_DELAY);
 }

@@ -6,8 +6,9 @@
 #include "led.h"
 #include "sampling.h"
 #include "imu.h"
+#include "web_page.h"
 
-static const char *TAG = "stage-5-imu-readings";
+static const char *TAG = "stage-6-led-status-on-webpage";
 
 void app_main(void)
 {
@@ -20,6 +21,6 @@ void app_main(void)
     sampling_init();
     led_start();
     sampling_start();
-
     cloud_start();
+    web_page_start();
 }

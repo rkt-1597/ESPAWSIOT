@@ -594,3 +594,104 @@ idf.py -p /dev/ttyUSB0 flash monitor
 - The actual readings of the IMU reach AWS, and `lost` is 0, i.e. no reading was lost:
 
 ![Readings of the IMU on AWS](images/stage5_aws_values.png)
+
+## Stage 6: Web page for the LED state
+
+In this stage, the state of the LED is shown on a mobile phone over Wi-Fi. The ESP32 itself is the web server, so the page does not need AWS, or any app on the phone.
+
+**<ins>How it works</ins>**
+
+```mermaid
+flowchart TB
+    L["LED timer interrupt"] -->|"state and time"| Q["LED queue"]
+    Q -->|"led_get()"| W["web_task()"]
+    W -->|"WebSocket over Wi-Fi"| P["Web page on the phone"]
+```
+
+| Function | What it does |
+|---|---|
+| `web_page_start()` | Starts the web server using [`httpd_start()`](https://github.com/espressif/esp-idf/blob/v6.1.1/components/esp_http_server/include/esp_http_server.h#L337), and then `web_task()`. It is called after `cloud_start()`, since it needs the network |
+| `page_handler()` | Sends `page.html` using [`httpd_resp_sendstr()`](https://github.com/espressif/esp-idf/blob/v6.1.1/components/esp_http_server/include/esp_http_server.h#L1275-L1277), when the IP address of the ESP32 is opened on the phone |
+| `phone_connected()` | Runs when a phone connects, using [`open_fn`](https://github.com/espressif/esp-idf/blob/v6.1.1/components/esp_http_server/include/esp_http_server.h#L261) of the server. It turns on `TCP_NODELAY` for that connection, so that every small message is sent immediately |
+| `ws_handler()` | Receives a message from the phone using [`httpd_ws_recv_frame()`](https://github.com/espressif/esp-idf/blob/v6.1.1/components/esp_http_server/include/esp_http_server.h#L1848). The page does not send anything in this stage |
+| `web_task()` | Waits for a change of the LED, and makes a message from it |
+| `send_to_all()` | Sends the message to all the phones on which the page is open, using [`httpd_ws_send_data()`](https://github.com/espressif/esp-idf/blob/v6.1.1/components/esp_http_server/include/esp_http_server.h#L1921). At most 4 can be connected |
+
+One message is sent at every change of the LED:
+
+```
+1.0 ON 12500123
+```
+
+These are the firmware version, the state of the LED, and the time of the change in microseconds since startup. The page shows the time in seconds.
+
+The page is stored inside the firmware using [`EMBED_TXTFILES`](https://github.com/espressif/esp-idf/blob/v6.1.1/docs/en/api-guides/build-system.rst?plain=1#L977-L989). It adds a zero at the end of the file, like any string in C, so the length of the page does not have to be given while sending it.
+
+**<ins>Why WebSocket is used</ins>**
+
+The LED changes every 100 ms. With a normal web page, the phone has to ask for the state again and again. A WebSocket keeps one connection open, and the ESP32 itself sends a message at every change.
+
+**<ins>Why a queue is used</ins>**
+
+Sending over Wi-Fi takes time, so it is not done in the interrupt. The interrupt only toggles the LED, and puts the state and the time in the queue. The queue has a space of 50 changes, i.e. 50 x 100 ms = 5 seconds.
+
+If the queue is full, the new change is not added to it. In the reading queue of stage 3, the oldest one is removed instead. I have not done that here, since it adds one more step inside the interrupt. The LED still toggles on time, and the missing change can be seen from the times on the page.
+
+The queue normally does not fill up, since `web_task()` empties it even when no phone is connected. It can fill only while the ESP32 is connecting to Wi-Fi after startup.
+
+**<ins>Why the last 10 changes are shown</ins>**
+
+The delay of Wi-Fi is not the same for every message, so two messages can reach the phone almost together. Then only the second one can be seen, and the page does not look in step with the LED. So the page also has a table of the last 10 changes, with the time of each. This time is noted in the interrupt, so it does not depend on the Wi-Fi.
+
+**<ins>Settings</ins>**
+
+These are in addition to the settings of stages 3 and 5:
+
+| Menu | Setting | Value |
+|---|---|---|
+| Component config, HTTP Server | WebSocket server support | On |
+| Partition Table | Partition Table | Two large size OTA partitions |
+| Stage-6 Configuration | Firmware version | 1.0 |
+
+The firmware is now close to 1 MB, which is the limit in the default partition table. The new one has two slots of 1700 KB each.
+
+**<ins>Steps to build and flash</ins>**
+
+1. Open a terminal in which ESP-IDF v6.1.1 is activated.
+2. Go to the code of this stage using `git checkout stage-6`.
+3. Copy the three AWS files to `components/cloud/certs/` with the names `root_ca.pem`, `client.crt` and `client.key`.
+4. Set the chip and open the settings:
+
+```
+idf.py set-target esp32
+idf.py menuconfig
+```
+
+5. In "Stage-6 Configuration", enter the Wi-Fi name, password, AWS domain name and thing name. Also change the settings given above and in stages 3 and 5.
+6. Connect the board, and run this command. The port can be different on another laptop.
+
+```
+idf.py -p /dev/ttyUSB0 flash monitor
+```
+
+7. Note the IP address given after `sta ip:` in the log.
+8. Connect the phone to the same Wi-Fi, and open `http://` followed by this IP address in its browser.
+
+**<ins>Result</ins>**
+
+- The web page shows the state of the LED, the firmware version and the last 10 changes:
+
+| LED on | LED off |
+|---|---|
+| <img src="images/stage6_led_on_status.jpeg" width="250"> | <img src="images/stage6_led_off_status.jpeg" width="250"> |
+
+- ON and OFF come alternately, and the gap between two changes is 0.1000 s, i.e. 5 Hz. This is as per the clock of the ESP32 itself, so it will also be measured using the STM32F407 in stage 8.
+
+**<ins>References</ins>**
+
+Examples of ESP-IDF v6.1.1:
+
+- [ws_echo_server](https://github.com/espressif/esp-idf/blob/v6.1.1/examples/protocols/http_server/ws_echo_server/main/ws_echo_server.c#L276-L325): web server and WebSocket
+- [captive_portal](https://github.com/espressif/esp-idf/blob/v6.1.1/examples/protocols/http_server/captive_portal/main/main.c#L109-L118): page stored inside the firmware
+- [wss_server](https://github.com/espressif/esp-idf/blob/v6.1.1/examples/protocols/https_server/wss_server/main/wss_server_example.c#L271-L305): sending to all the connected phones
+- [gptimer](https://github.com/espressif/esp-idf/blob/v6.1.1/examples/peripherals/timer_group/gptimer/main/gptimer_example_main.c#L30-L32): queue in the timer interrupt

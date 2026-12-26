@@ -38,7 +38,7 @@
 #include "cloud.h"
 #include "sampling.h"
 
-#define FIRMWARE_VERSION      "1.0"
+#define FIRMWARE_VERSION      CONFIG_FIRMWARE_VERSION
 #define READINGS_PER_MESSAGE  50
 #define MESSAGE_SIZE          5120    /* 50 readings take less than 4 KB */
 #define EXTRA_MQTT            256

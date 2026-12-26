@@ -1,4 +1,4 @@
-menu "Stage-5 Configuration"
+menu "Stage-6 Configuration"
 
     config BLINK_GPIO
         int "Blink GPIO number"
@@ -36,5 +36,9 @@ menu "Stage-5 Configuration"
         int "SCL pin of the IMU"
         range 0 33
         default 22
+
+    config FIRMWARE_VERSION
+        string "Firmware version"
+        default "1.0"
 
 endmenu
