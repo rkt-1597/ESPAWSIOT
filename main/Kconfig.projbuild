@@ -1,4 +1,4 @@
-menu "Stage-6 Configuration"
+menu "Stage-7 Configuration"
 
     config BLINK_GPIO
         int "Blink GPIO number"
@@ -40,5 +40,13 @@ menu "Stage-6 Configuration"
     config FIRMWARE_VERSION
         string "Firmware version"
         default "1.0"
+
+    config LED_INTERVAL_MS
+        int "Time between two changes of the LED, in ms"
+        default 100
+
+    config OTA_URL_V1_1
+        string "Download link of firmware 1.1"
+        default "https://example.com/firmware.bin"
 
 endmenu

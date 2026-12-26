@@ -1,6 +1,8 @@
 #include <stdio.h>
 #include <inttypes.h>
 #include <sys/socket.h>
+#include <string.h>
+
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_err.h"
@@ -9,6 +11,7 @@
 
 #include "led.h"
 #include "web_page.h"
+#include "ota.h"
 
 #define MAX_CLIENTS    4
 #define WEB_PRIORITY   5
@@ -25,12 +28,16 @@ static esp_err_t page_handler(httpd_req_t *req)
 }
 
 /* http://<IP address>/ws : the page connects here, and this connection stays open.
-   The page does not send anything, so whatever comes is read and ignored */
+   When the Update button is pressed, the page sends 1.1 */
 static esp_err_t ws_handler(httpd_req_t *req)
 {
-    uint8_t buf[32];
+    uint8_t buf[32] = { 0 };
     httpd_ws_frame_t frame = { .payload = buf };
-    return httpd_ws_recv_frame(req, &frame, sizeof(buf));
+    esp_err_t err = httpd_ws_recv_frame(req, &frame, sizeof(buf) - 1);
+    if (err == ESP_OK && strcmp((char *)buf, "1.1") == 0) {
+        ota_start(CONFIG_OTA_URL_V1_1);
+    }
+    return err;
 }
 
 /* Runs when a phone connects. By default, TCP holds a small message till the phone
@@ -67,12 +74,12 @@ static void send_to_all(char *text, int len)
 static void web_task(void *arg)
 {
     led_change_t change;
-    char text[48];
+    char text[128];
 
     while (1) {
         led_get(&change);
-        int len = snprintf(text, sizeof(text), "%s %s %" PRId64,
-                           CONFIG_FIRMWARE_VERSION, change.state ? "ON" : "OFF", change.time_us);
+        int len = snprintf(text, sizeof(text), "%s %s %" PRId64 " %s", CONFIG_FIRMWARE_VERSION,
+                           change.state ? "ON" : "OFF", change.time_us, ota_status());
         send_to_all(text, len);
     }
 }

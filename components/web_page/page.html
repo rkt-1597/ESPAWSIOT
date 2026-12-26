@@ -15,6 +15,9 @@
   <h1 id="state">-</h1>
   <p>Time since startup: <span id="time">-</span> s</p>
   <p>Firmware version: <span id="version">-</span></p>
+  <button id="to11" onclick="ws.send('1.1')">Update to 1.1</button>
+  <p>1.0: LED at 5 Hz<br>1.1: LED at 1 Hz</p>
+  <p id="update"></p>
 
   <p>Last 10 changes:</p>
   <table>
@@ -46,6 +49,9 @@
 
     ws.onclose = function () {
       document.getElementById("state").innerHTML = "Disconnected, refresh the page";
+    
+      document.getElementById("update").innerHTML = parts.slice(3).join(" ");   // Result of the update
+      document.getElementById("to11").disabled = (parts[0] == "1.1");           // Grey if it is already 1.1
     };
   </script>
 </body>

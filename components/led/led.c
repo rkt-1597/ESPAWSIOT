@@ -18,7 +18,7 @@ static QueueHandle_t led_queue = NULL;
 static const char *TAG = "led_component";
 
 #define LED_GPIO         CONFIG_BLINK_GPIO
-#define LED_INTERVAL_US  100000   /* Time between two toggles. 100 ms */
+#define LED_INTERVAL_US  (CONFIG_LED_INTERVAL_MS * 1000)   /* 100 ms = 5 Hz, 500 ms = 1 Hz */
 #define LED_START_US     1000     /* LED timer is 1 ms ahead of the sampling timer */
 
 

@@ -21,6 +21,7 @@ static TaskHandle_t sampling_task_handle = NULL;
 static QueueHandle_t reading_queue = NULL;
 static volatile uint32_t removed = 0;
 static volatile bool logging = false;   /* Becomes true when AWS is connected for the first time */
+static volatile bool paused = false;    /* true during the OTA update */
 
 /* Runs in an interrupt every 2 ms. It only wakes up the sampling task. */
 static bool IRAM_ATTR sampling_timer_cb(gptimer_handle_t timer, const gptimer_alarm_event_data_t *edata, void *user_data)
@@ -48,7 +49,7 @@ static void IRAM_ATTR sampling_task(void *arg)
 
     while (1) {
         uint32_t wake_ups = ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-        if (!logging) {
+        if (!logging || paused) {
             continue;   /* AWS is not connected yet */
         }
         reading.serial += wake_ups;
@@ -116,4 +117,9 @@ void sampling_get(reading_t *reading)
 uint32_t sampling_removed(void)
 {
     return removed;
+}
+
+void sampling_pause(bool pause)
+{
+    paused = pause;
 }

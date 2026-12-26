@@ -8,9 +8,9 @@ The project is built in stages. Each stage adds only one new part to the previou
 | 2 | Wi-Fi, and a test message sent to AWS every second over MQTT | The message is seen on the AWS console while the LED is blinking | Completed |
 | 3 | Two hardware timers: one for the sample pin (2 ms) and one for the LED (100 ms). Made-up readings go through the queue to AWS | 10 messages per second reach AWS, and no serial number is missing | Completed |
 | 4 | STM32F407 and DS3231 to measure the timing | It shows gaps of 2 ms and 100 ms | Completed |
-| 5 | MPU6050 in place of the made-up readings | When the IMU is kept flat, Z shows around 1 g | Pending |
-| 6 | Web page with the state of the LED | The LED state is seen on the phone | Pending |
-| 7 | OTA update from AWS | The LED changes from 5 Hz to 1 Hz. With a wrong download link, the web page shows an error | Pending |
+| 5 | MPU6050 in place of the made-up readings | When the IMU is kept flat, Z shows around 1 g | Completed |
+| 6 | Web page with the state of the LED | The LED state is seen on the phone | Completed |
+| 7 | OTA update from AWS | The LED changes from 5 Hz to 1 Hz. With a wrong download link, the web page shows an error | Completed |
 | 8 | Everything together, i.e. all that is asked in the assignment | All the tests in the Test Report are done | Pending |
 
 The order is decided for these reasons:
@@ -695,3 +695,118 @@ Examples of ESP-IDF v6.1.1:
 - [captive_portal](https://github.com/espressif/esp-idf/blob/v6.1.1/examples/protocols/http_server/captive_portal/main/main.c#L109-L118): page stored inside the firmware
 - [wss_server](https://github.com/espressif/esp-idf/blob/v6.1.1/examples/protocols/https_server/wss_server/main/wss_server_example.c#L271-L305): sending to all the connected phones
 - [gptimer](https://github.com/espressif/esp-idf/blob/v6.1.1/examples/peripherals/timer_group/gptimer/main/gptimer_example_main.c#L30-L32): queue in the timer interrupt
+
+## Stage 7: OTA update from AWS
+
+In this stage, the LED changes from 5 Hz to 1 Hz using an OTA update. The new firmware is stored in AWS S3, and the ESP32 downloads it over Wi-Fi when the Update button on the web page is pressed.
+
+**<ins>How it works</ins>**
+
+```mermaid
+flowchart TB
+    B["Update button on the web page"] -->|"ws_handler()"| T["ota_task()"]
+    T -->|"sampling_pause()"| P["IMU readings are paused"]
+    P --> D["Download firmware 1.1 from AWS S3,<br/>and write it in the slot which is not in use"]
+    D -->|"successful"| R["Restart with firmware 1.1"]
+    D -->|"failed"| F["Show the reason on the web page,<br/>and continue with firmware 1.0"]
+```
+
+| Function | What it does |
+|---|---|
+| `ota_start()` | Starts `ota_task()` when the Update button is pressed |
+| `ota_task()` | Pauses the IMU readings, downloads the firmware and restarts. If the update fails, it starts the readings again |
+| `download()` | Opens the link using [`esp_https_ota_begin()`](https://github.com/espressif/esp-idf/blob/v6.1.1/components/esp_https_ota/include/esp_https_ota.h#L147), downloads and writes the file part by part using [`esp_https_ota_perform()`](https://github.com/espressif/esp-idf/blob/v6.1.1/components/esp_https_ota/include/esp_https_ota.h#L170), and verifies it using [`esp_https_ota_finish()`](https://github.com/espressif/esp-idf/blob/v6.1.1/components/esp_https_ota/include/esp_https_ota.h#L204) |
+| `ota_status()` | Gives the result as text, which is shown on the web page |
+
+**<ins>The two firmwares</ins>**
+
+Both are built from the same code. Only two settings are different:
+
+| | Firmware 1.0 | Firmware 1.1 |
+|---|---|---|
+| Firmware version | 1.0 | 1.1 |
+| Time between two changes of the LED | 100 ms | 500 ms |
+| How it reaches the ESP32 | USB cable | OTA, from AWS S3 |
+
+One blink has two changes, i.e. ON and OFF:
+
+$$\text{Firmware 1.0} = \frac{1}{2 \times 100\ \text{ms}} = 5\ \text{Hz}$$
+
+$$\text{Firmware 1.1} = \frac{1}{2 \times 500\ \text{ms}} = 1\ \text{Hz}$$
+
+**<ins>Why two slots are used</ins>**
+
+The ESP32 runs from one slot, and the new firmware is written in the other one. So if the update fails, the old firmware is still there. The firmware is now more than 1 MB, so I selected the partition table which has two slots of 1700 KB each. This needs around 3.4 MB, so the flash size is set to 4 MB.
+
+**<ins>Why the IMU readings are paused</ins>**
+
+While the flash is being written, the tasks have to wait, so the readings would not be at every 2 ms. So they are paused till the update is over. The LED is toggled by an interrupt which is kept in RAM, so it does not need the flash.
+
+**<ins>If the update fails</ins>**
+
+| What went wrong | Message on the web page |
+|---|---|
+| The link is wrong or has expired, or there is no internet | Update failed: file not available |
+| The connection stopped during the download | Update failed: download not completed |
+| The file is damaged, or it is not a firmware for the ESP32 | Update failed: file not valid |
+
+**<ins>Storing the firmware on AWS</ins>**
+
+The firmware has the Wi-Fi password and the private key inside it, so the S3 bucket is private. The ESP32 downloads it using a [presigned URL](https://docs.aws.amazon.com/AmazonS3/latest/userguide/ShareObjectPreSignedURL.html), which is a temporary link. From the AWS console, it can be valid for at most 12 hours. After that, a new link has to be made and firmware 1.0 has to be built again with it.
+
+**<ins>Settings</ins>**
+
+These are in addition to the settings of stages 3, 5 and 6:
+
+| Menu | Setting | Value |
+|---|---|---|
+| Serial flasher config | Flash size | 4 MB |
+| Partition Table | Partition Table | Two large size OTA partitions |
+| Stage-7 Configuration | Firmware version | 1.0 or 1.1 |
+| Stage-7 Configuration | Time between two changes of the LED, in ms | 100 or 500 |
+| Stage-7 Configuration | Download link of firmware 1.1 | Presigned URL |
+
+**<ins>Steps to build and update</ins>**
+
+1. Open a terminal in which ESP-IDF v6.1.1 is activated.
+2. Go to the code of this stage using `git checkout stage-7`.
+3. Copy the three AWS files to `components/cloud/certs/` with the names `root_ca.pem`, `client.crt` and `client.key`.
+4. Set the chip and open the settings:
+
+```
+idf.py set-target esp32
+idf.py menuconfig
+```
+
+5. In "Stage-7 Configuration", enter the Wi-Fi name, password, AWS domain name and thing name. Also change the settings given above and in stages 3, 5 and 6.
+6. For firmware 1.1, set the version to 1.1 and the time to 500 ms, and build it:
+
+```
+idf.py build
+cp build/imu_logger.bin ~/firmware_v1.1.bin
+```
+
+7. In AWS S3, create a bucket with "Block all public access" on, and upload `firmware_v1.1.bin` to it.
+8. Select the file, and make its link using "Share with a presigned URL".
+9. For firmware 1.0, open the settings again. Set the version to 1.0 and the time to 100 ms, and paste the link.
+10. Connect the board, and run this command. The port can be different on another laptop.
+
+```
+idf.py -p /dev/ttyUSB0 flash monitor
+```
+
+11. Open the web page on the phone, and press "Update to 1.1".
+12. After the ESP32 restarts, refresh the page.
+
+**<ins>Result</ins>**
+
+After the update, the web page shows firmware 1.1, and the gap between two changes of the LED is 0.5000 s in place of 0.1000 s:
+
+| Before the update | After the update |
+|---|---|
+| <img src="images/stage7_v1.0.jpeg" width="250"> | <img src="images/stage7_v1.1.jpeg" width="250"> |
+
+**<ins>References</ins>**
+
+- [advanced_https_ota](https://github.com/espressif/esp-idf/blob/v6.1.1/examples/system/ota/advanced_https_ota/main/advanced_https_ota_example.c#L291-L343), example of ESP-IDF v6.1.1
+- [Sharing objects with presigned URLs](https://docs.aws.amazon.com/AmazonS3/latest/userguide/ShareObjectPreSignedURL.html), AWS

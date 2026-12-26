@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdint.h>
+#include <stdbool.h>
 
 /* One reading. It takes 28 bytes in the queue. */
 typedef struct __attribute__((packed, aligned(4))) {
@@ -24,3 +25,6 @@ void sampling_get(reading_t *reading);
 
 /* Number of readings removed because the queue was full */
 uint32_t sampling_removed(void);
+
+/* true: stop taking readings, false: start again */
+void sampling_pause(bool pause);
