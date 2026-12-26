@@ -1,4 +1,4 @@
-menu "Stage-3 Configuration"
+menu "Stage-5 Configuration"
 
     config BLINK_GPIO
         int "Blink GPIO number"
@@ -26,5 +26,15 @@ menu "Stage-3 Configuration"
         int "Sample pin (goes high at every reading)"
         range 0 33
         default 4
+
+    config IMU_SDA_GPIO
+        int "SDA pin of the IMU"
+        range 0 33
+        default 21
+
+    config IMU_SCL_GPIO
+        int "SCL pin of the IMU"
+        range 0 33
+        default 22
 
 endmenu

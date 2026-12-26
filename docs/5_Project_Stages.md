@@ -412,3 +412,185 @@ This is a 10 minute run with the LED, sampling and AWS working. The IMU and the 
 2. Build it, and start it using Debug.
 3. Add `second`, `sample`, `led` and `done` in Live Expressions, and press Resume.
 4. `done` becomes 1 after 10 minutes, and the result is ready.
+
+## Stage 5: Reading the IMU
+
+This stage replaces the made-up values with the actual readings of the IMU. The timers, queue and sending part are the same as in stage 3.
+
+**<ins>Which IMU it actually is</ins>**
+
+I bought the board as an MPU6050. But every IMU of this family has an ID in register 0x75, so I read it using the `i2c_tools` example of ESP-IDF:
+
+![ID of the IMU](images/stage5_imu_id.png)
+
+| | MPU6050 | MPU6500 | My board |
+|---|---|---|---|
+| Value in the ID register (0x75) | 0x68 | 0x70 | **0x70** |
+| Reference | [Register map](https://cdn.sparkfun.com/datasheets/Sensors/Accelerometers/RM-MPU-6000A.pdf), section 4.34, p. 46 | [Register map](https://catalog.tinytronics.nl/product_files/001439_MPU-6500-Register-Map2%20%281%29.pdf), section 4.38, p. 44 | Screenshot above |
+
+So the chip on my board is an MPU6500. The 0x68 shown by `i2cdetect` is the I2C address, which is the same for both.
+
+I could still use the MPU6050 library, since both have the readings in the same registers. Only one setting which I use is different, i.e. the low pass filter:
+
+| Register | In the MPU6050 | In the MPU6500 | Set by |
+|---|---|---|---|
+| 0x1A (Register 26) | Filter of the gyroscope and the accelerometer | Filter of the gyroscope and the temperature | The library |
+| 0x1D (Register 29) | This register is not there | Filter of the accelerometer | My code, since the library does not set it |
+| Reference | [Register map](https://cdn.sparkfun.com/datasheets/Sensors/Accelerometers/RM-MPU-6000A.pdf), section 4.3, p. 13 | [Register map](https://catalog.tinytronics.nl/product_files/001439_MPU-6500-Register-Map2%20%281%29.pdf), sections 4.5 and 4.8, p. 13 to 15 | |
+
+The numbers in brackets are the same register numbers in decimal, as the headings of the register maps use decimal.
+
+**<ins>Connections</ins>**
+
+| IMU board | ESP32 |
+|---|---|
+| VCC | 3V3 |
+| GND | GND |
+| SDA | GPIO 21 |
+| SCL | GPIO 22 |
+| AD0 | GND, so that the address is 0x68 |
+
+SPI cannot be used on this board. The MPU6500 supports it, but the breakout board does not have the CS pin of SPI.
+
+**<ins>How it works</ins>**
+
+```mermaid
+flowchart TB
+    IMU["MPU6500"] -->|"I2C, 14 bytes"| S["sampling_task()<br/>calls imu_read() every 2 ms"]
+    S -->|"add_to_queue()"| Q["Reading queue"]
+    Q -->|"sampling_get()"| N["sending_task()<br/>50 readings per message"]
+    N -->|"MQTT"| AWS["AWS IoT Core"]
+```
+
+| Function | What it does |
+|---|---|
+| `imu_init()` | Runs once at startup. Checks that the IMU is connected, wakes it up, and sets the range, filter and output rate. If the IMU is not found, it returns an error and `main` stops, so no data is sent |
+| `imu_read()` | Takes one reading: accelerometer X, Y, Z, gyroscope X, Y, Z and temperature |
+
+If the IMU does not reply, `imu_read()` returns an error. That reading is still added to the queue, and it is sent as `---` in place of the values.
+
+**<ins>Settings of the IMU</ins>**
+
+| Setting | Value | Register | Set by | Reference in the MPU6500 register map |
+|---|---|---|---|---|
+| Range of the gyroscope | ±250 degrees per second | 0x1B (27) | [`mpu6050_init()`, line 228](https://github.com/esp-idf-lib/mpu6050/blob/v2.1.12/mpu6050.c#L228) | [Section 4.6, p. 14](https://catalog.tinytronics.nl/product_files/001439_MPU-6500-Register-Map2%20%281%29.pdf) |
+| Range of the accelerometer | ±2 g | 0x1C (28) | [`mpu6050_init()`, line 229](https://github.com/esp-idf-lib/mpu6050/blob/v2.1.12/mpu6050.c#L229) | [Section 4.7, p. 14 and 15](https://catalog.tinytronics.nl/product_files/001439_MPU-6500-Register-Map2%20%281%29.pdf) |
+| Filter of the gyroscope and temperature | 184 Hz and 188 Hz | 0x1A (26) = 1 | [`mpu6050_set_dlpf_mode()`](https://github.com/esp-idf-lib/mpu6050/blob/v2.1.12/mpu6050.h#L456) | [Section 4.5, p. 13 and 14](https://catalog.tinytronics.nl/product_files/001439_MPU-6500-Register-Map2%20%281%29.pdf) |
+| Filter of the accelerometer | 184 Hz | 0x1D (29) = 1 | [`i2c_dev_write_reg()`](https://github.com/esp-idf-lib/i2cdev/blob/v2.3.0/i2cdev.h#L461) | [Section 4.8, p. 15](https://catalog.tinytronics.nl/product_files/001439_MPU-6500-Register-Map2%20%281%29.pdf) |
+| Output rate | 1000 Hz | 0x19 (25) = 0 | [`mpu6050_set_rate()`](https://github.com/esp-idf-lib/mpu6050/blob/v2.1.12/mpu6050.h#L401) | [Section 4.4, p. 12](https://catalog.tinytronics.nl/product_files/001439_MPU-6500-Register-Map2%20%281%29.pdf) |
+
+The raw values are in LSB, i.e. steps of the raw value. For these ranges, the [product specification of the MPU6500](https://product.tdk.com/system/files/dam/doc/product/sensor/mortion-inertial/imu/data_sheet/mpu-6500-datasheet2.pdf) gives:
+
+| | Raw value | Reference |
+|---|---|---|
+| Accelerometer | 16,384 LSB for 1 g | Section 3.2, Table 2, p. 10 |
+| Gyroscope | 131 LSB for 1 degree per second | Section 3.1, Table 1, p. 9 |
+
+**Filter:** The readings are at 500 Hz, so vibrations above 250 Hz have to be reduced before the reading is taken. 184 Hz is the highest setting below this.
+
+**Output rate:** This is how often the IMU puts a new reading in its registers:
+
+$$\text{Output rate} = \frac{1000\ \text{Hz}}{1 + \text{value of 0x19}} = \frac{1000\ \text{Hz}}{1 + 0} = 1000\ \text{Hz}$$
+
+**Why not 500 Hz:** The IMU runs on its own clock, which can be off by up to 1% at 25 °C ([product specification](https://product.tdk.com/system/files/dam/doc/product/sensor/mortion-inertial/imu/data_sheet/mpu-6500-datasheet2.pdf), section 3.3.2, Table 4, p. 13). 1% of 500 is 5, so up to 5 readings per second could be repeated or skipped. At 1000 Hz, there is always a new reading, and it is not older than around 1 ms. The filter is already below 250 Hz, so taking only every second reading does not cause aliasing.
+
+**<ins>Reading all the values together</ins>**
+
+The IMU keeps its latest reading in 14 registers, one after the other. Both the IMUs have the same registers:
+
+| Registers | Data | Bytes | MPU6500 [register map](https://catalog.tinytronics.nl/product_files/001439_MPU-6500-Register-Map2%20%281%29.pdf) | MPU6050 [register map](https://cdn.sparkfun.com/datasheets/Sensors/Accelerometers/RM-MPU-6000A.pdf) |
+|---|---|---|---|---|
+| 0x3B to 0x40 | Accelerometer X, Y, Z | 6 | Section 4.22, p. 31 | Section 4.18, p. 30 |
+| 0x41 and 0x42 | Temperature | 2 | Section 4.23, p. 33 | Section 4.19, p. 31 |
+| 0x43 to 0x48 | Gyroscope X, Y, Z | 6 | Section 4.24, p. 33 | Section 4.20, p. 32 |
+
+The library has separate functions for [acceleration](https://github.com/esp-idf-lib/mpu6050/blob/v2.1.12/mpu6050.h#L1615), [rotation](https://github.com/esp-idf-lib/mpu6050/blob/v2.1.12/mpu6050.h#L1679) and [temperature](https://github.com/esp-idf-lib/mpu6050/blob/v2.1.12/mpu6050.h#L1647), so using them needs three I2C transfers. In place of this, `imu_read()` reads all the 14 bytes in one transfer, starting from 0x3B. This is called a burst read ([MPU6500](https://product.tdk.com/system/files/dam/doc/product/sensor/mortion-inertial/imu/data_sheet/mpu-6500-datasheet2.pdf), section 6.3, p. 33). It is done using [`i2c_dev_read_reg()`](https://github.com/esp-idf-lib/i2cdev/blob/v2.3.0/i2cdev.h#L442), from the I2C library which the MPU6050 library also uses.
+
+I used it for three reasons:
+
+- **All the values are of the same instant.** With three transfers, a new reading can come in between. Then the accelerometer values would be of one instant, and the gyroscope values of the next. The [MPU6050 register map](https://cdn.sparkfun.com/datasheets/Sensors/Accelerometers/RM-MPU-6000A.pdf), section 4.18, p. 30, states that a burst read avoids this. The documents of the MPU6500 do not mention it separately.
+- **It takes less time.** Every transfer first sends the address of the IMU and the register number, which takes around 30 bits. Every byte takes 9 bits, i.e. 8 of data and 1 of acknowledgement, so the 14 bytes take 14 x 9 = 126 bits. At 400 kHz:
+
+$$\text{Three transfers} = \frac{(3 \times 30 + 126)\ \text{bits}}{400{,}000\ \text{bits/s}} = 0.54\ \text{ms}$$
+
+$$\text{Burst read} = \frac{(30 + 126)\ \text{bits}}{400{,}000\ \text{bits/s}} = 0.39\ \text{ms}$$
+
+- **A reading is never half updated.** If the transfer fails, the whole reading is marked as missed.
+
+**<ins>Why raw values are used</ins>**
+
+The IMU gives every value as a 16-bit whole number. The library can convert them to floats like -0.47 g. A float takes 4 bytes in place of 2, so the queue would need more RAM. So the raw values are sent, and the conversion can be done later on the laptop.
+
+The [formula for the temperature in the library](https://github.com/esp-idf-lib/mpu6050/blob/v2.1.12/mpu6050.c#L1022-L1023) is of the MPU6050. For the MPU6500, it is:
+
+$$\text{Temperature} = \frac{\text{raw value (LSB)}}{333.87\ \text{LSB/°C}} + 21\ \text{°C}$$
+
+The formula is in the [register map](https://catalog.tinytronics.nl/product_files/001439_MPU-6500-Register-Map2%20%281%29.pdf), section 4.23, p. 33, and its values are in the [product specification](https://product.tdk.com/system/files/dam/doc/product/sensor/mortion-inertial/imu/data_sheet/mpu-6500-datasheet2.pdf), section 3.3.2, Table 4, p. 12.
+
+**<ins>Checking the values</ins>**
+
+I kept the IMU flat on the table, and then turned it upside down. Z should be +1 g and -1 g, i.e. +16,384 LSB and -16,384 LSB:
+
+| | Expected (LSB) | Reading (LSB) |
+|---|---|---|
+| Flat | 16,384 | Around 18,000 |
+| Upside down | -16,384 | Around -14,700 |
+
+Both are more than expected by nearly the same amount, so this is a fixed bias:
+
+$$\text{Bias} = \frac{18{,}000\ \text{LSB} + (-14{,}700\ \text{LSB})}{2} = 1{,}650\ \text{LSB}$$
+
+$$\text{Bias in g} = \frac{1{,}650\ \text{LSB}}{16{,}384\ \text{LSB/g}} \approx 0.1\ \text{g}$$
+
+$$\text{Reading for 1 g} = \frac{18{,}000\ \text{LSB} - (-14{,}700\ \text{LSB})}{2} = 16{,}350\ \text{LSB}$$
+
+For 1 g it reads 16,350 LSB, which is very close to 16,384 LSB. So the IMU is measuring correctly, and its Z axis only has a bias of around 0.1 g. I have not removed this bias from the data, since the raw values are sent as they are.
+
+**<ins>Reducing the delay of a reading</ins>**
+
+In stage 4, the time between two readings was off by up to around 75 µs, while that of the LED was off by less than 4 µs. The code of the LED interrupt is in RAM, but the sampling task and the FreeRTOS functions were in the flash. Both the cores use the same flash, so core 1 may have to wait when core 0 is busy. So I moved these to RAM:
+
+| Moved to RAM | Used for | How |
+|---|---|---|
+| `sampling_task()` | Making the sample pin high and noting the time | `IRAM_ATTR` in the code |
+| `ulTaskNotifyTake()` | Waiting for the timer interrupt | "Place FreeRTOS functions in IRAM" in menuconfig |
+| `xQueueSend()`, `xQueueReceive()` | Reading queue | Same setting |
+
+`vTaskNotifyGiveFromISR()`, which wakes up the sampling task from the interrupt, was already in RAM. The effect of this change will be measured in stage 8, using the STM32F407.
+
+**<ins>Settings</ins>**
+
+These are in addition to the settings of stage 3:
+
+| Menu | Setting | Value |
+|---|---|---|
+| Component config, FreeRTOS, Port | Place FreeRTOS functions in IRAM | On |
+| Component config, FreeRTOS, Kernel | Tick rate | 1000 Hz |
+| Stage-5 Configuration | SDA and SCL pins of the IMU | 21 and 22 |
+
+**<ins>Steps to build and flash</ins>**
+
+1. Open a terminal in which ESP-IDF v6.1.1 is activated.
+2. Go to the code of this stage using `git checkout stage-5`.
+3. Copy the three AWS files to `components/cloud/certs/` with the names `root_ca.pem`, `client.crt` and `client.key`.
+4. Set the chip and open the settings:
+
+```
+idf.py set-target esp32
+idf.py menuconfig
+```
+
+5. In "Stage-5 Configuration", enter the Wi-Fi name, password, AWS domain name and thing name. Also change the settings given above and in stage 3.
+6. Connect the board, and run this command. The port can be different on another laptop.
+
+```
+idf.py -p /dev/ttyUSB0 flash monitor
+```
+
+7. In the MQTT test client of AWS, subscribe to `esp32-asgn/imu`.
+
+**<ins>Result</ins>**
+
+- The actual readings of the IMU reach AWS, and `lost` is 0, i.e. no reading was lost:
+
+![Readings of the IMU on AWS](images/stage5_aws_values.png)

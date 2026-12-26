@@ -218,10 +218,15 @@ static void sending_task(void *arg)
         int len = snprintf(msg, sizeof(msg), "{\"version\":\"" FIRMWARE_VERSION "\",\"readings\":[");
         for (int i = 0; i < READINGS_PER_MESSAGE; i++) {
             sampling_get(&r);
-            len += snprintf(msg + len, sizeof(msg) - len, "%s[%" PRIu32 ",%" PRId64 ",%d,%d,%d,%d,%d,%d,%d]",
-                            i ? "," : "", r.serial, r.time_us,
-                            r.value[0], r.value[1], r.value[2], r.value[3],
-                            r.value[4], r.value[5], r.value[6]);
+            len += snprintf(msg + len, sizeof(msg) - len, "%s[%" PRIu32 ",%" PRId64, i ? "," : "", r.serial, r.time_us);
+            if (r.missed) {
+                len += snprintf(msg + len, sizeof(msg) - len, ",\"---\"]");
+            } else {
+                len += snprintf(msg + len, sizeof(msg) - len, ",%d,%d,%d,%d,%d,%d,%d]",
+                                r.value[0], r.value[1], r.value[2],
+                                r.value[3], r.value[4], r.value[5], 
+                                r.value[6]);
+            }
         }
 
         /* C. Check that every reading is counted, and add the result to the message */

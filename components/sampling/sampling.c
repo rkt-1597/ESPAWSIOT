@@ -7,8 +7,10 @@
 #include "esp_err.h"
 #include "esp_timer.h"
 #include "sdkconfig.h"
+#include "esp_attr.h"
 
 #include "sampling.h"
+#include "imu.h"
 
 #define SAMPLING_INTERVAL_US  2000    /* 2 ms = 500 Hz */
 #define QUEUE_LENGTH          2500    /* 5 seconds x 500 readings */
@@ -40,7 +42,7 @@ static void add_to_queue(const reading_t *reading)
     }
 }
 
-static void sampling_task(void *arg)
+static void IRAM_ATTR sampling_task(void *arg)
 {
     reading_t reading = { 0 };
 
@@ -53,9 +55,7 @@ static void sampling_task(void *arg)
 
         gpio_set_level(CONFIG_SAMPLE_GPIO, 1);
         reading.time_us = esp_timer_get_time();
-        for (int i = 0; i < 7; i++) {
-            reading.value[i] = i + 1;      /* Made-up values, till the IMU is added */
-        }
+        reading.missed = (imu_read(reading.value) != ESP_OK);
         gpio_set_level(CONFIG_SAMPLE_GPIO, 0);
 
         add_to_queue(&reading);
