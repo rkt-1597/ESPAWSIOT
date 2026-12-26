@@ -7,7 +7,7 @@ The project is built in stages. Each stage adds only one new part to the previou
 | 1 | LED blinks using a simple program | LED is blinking, and the log is seen on the laptop | Completed |
 | 2 | Wi-Fi, and a test message sent to AWS every second over MQTT | The message is seen on the AWS console while the LED is blinking | Completed |
 | 3 | Two hardware timers: one for the sample pin (2 ms) and one for the LED (100 ms). Made-up readings go through the queue to AWS | 10 messages per second reach AWS, and no serial number is missing | Completed |
-| 4 | STM32F407 and DS3231 to measure the timing | It shows gaps of 2 ms and 100 ms | Pending |
+| 4 | STM32F407 and DS3231 to measure the timing | It shows gaps of 2 ms and 100 ms | Completed |
 | 5 | MPU6050 in place of the made-up readings | When the IMU is kept flat, Z shows around 1 g | Pending |
 | 6 | Web page with the state of the LED | The LED state is seen on the phone | Pending |
 | 7 | OTA update from AWS | The LED changes from 5 Hz to 1 Hz. With a wrong download link, the web page shows an error | Pending |
@@ -292,3 +292,110 @@ idf.py -p /dev/ttyUSB0 flash monitor
 - The readings continued during this time, and the ESP32 connected to AWS again by itself. 10,025 of the oldest readings were removed, and `lost` was still 0:
 
 ![Log after connecting again](images/stage3_net_intermittent_p2.png)
+
+### <ins>Stage 4: Measuring the timing using STM32F407</ins>
+
+The ESP32 cannot find an error in its own clock. So in this stage, an STM32F407 board measures the timing of the ESP32 from outside. It is only a measuring tool, and not a part of the device. I already had this board and the DS3231 module.
+
+**<ins>How the parts are connected</ins>**
+
+```mermaid
+flowchart TB
+    subgraph ESP32
+        S["Sample pin<br/>GPIO 4"]
+        L["LED pin<br/>GPIO 2"]
+    end
+    D["DS3231 SQW<br/>1 pulse every second"]
+    subgraph STM32["STM32F407"]
+        T["TIM5 counts at 84 MHz<br/>and saves its count at every change"] --> CB["HAL_TIM_IC_CaptureCallback()<br/>checks which pin changed"]
+        CB --> C["add_change()<br/>smallest, largest and total gap"]
+    end
+    S -->|"PA1"| T
+    L -->|"PA2"| T
+    D -->|"PA3"| T
+    C -->|"ST-Link"| PC["Live Expressions<br/>in STM32CubeIDE"]
+```
+
+| From | To STM32F407 |
+|---|---|
+| ESP32 GPIO 4 (sample pin) | PA1 |
+| ESP32 GPIO 2 (LED pin) | PA2 |
+| ESP32 GND | GND |
+| DS3231 SQW | PA3 |
+| DS3231 SCL, SDA | PB10, PB11 |
+| DS3231 VCC, GND | 3.3V, GND |
+
+The two boards have separate power, and only GND is common.
+
+**<ins>How the time is measured</ins>**
+
+1. TIM5 runs at 84 MHz, i.e. 84,000,000 ticks per second.
+2. When a pin changes, the timer hardware saves its count at that instant (input capture). So there is no software delay in the measurement.
+3. The difference between two saved counts is the gap in ticks. For example, 168,000 ticks are 168,000 / 84,000,000 = 2 ms.
+4. `add_change()` keeps the smallest gap, the largest gap and the total. If the smallest and the largest are within the limit, every gap in between is also within the limit.
+5. The measurement starts at a pulse of the DS3231 and stops after 600 pulses, i.e. 10 minutes.
+
+**<ins>Why the DS3231 is needed</ins>**
+
+The crystal of the STM32F407 also has some error, so its timer may not run at exactly 84 MHz. The DS3231 gives one pulse every second with an accuracy of ±2 ppm. So I used it to find the actual speed of the timer, by counting the ticks in 600 pulses:
+
+$$\text{ticks per second} = \frac{50{,}402{,}726{,}319}{600} = 84{,}004{,}544$$
+
+It is fast by 4,544 ticks per second, i.e. around 54 ppm. I used this actual speed to calculate the results, so this error is removed from them.
+
+**<ins>Self check</ins>**
+
+Before connecting the ESP32, I checked the measurement with a known signal. TIM4 of the STM32F407 gives a 500 Hz signal on PB6, and I connected PB6 to PA1.
+
+| | Result in 10 minutes |
+|---|---|
+| Gap | All gaps were exactly 168,000 ticks |
+| Number of gaps | 300,015 |
+
+![Self check of the STM32F407](images/stage4_self_check.jpeg)
+
+The expected number is 500 x 600 = 300,000. It is more by around 16, since this signal is made using the same clock, which is fast by around 54 ppm:
+
+$$300{,}000 \times \frac{54}{1{,}000{,}000} \approx 16$$
+
+Without the DS3231, this would look like an error of the ESP32.
+
+**<ins>How the limits are decided</ins>**
+
+- **Gap (±0.1 ms):** A software delay like vTaskDelay() is off by 1 ms or more, and a hardware timer should be off by much less than that. So I selected 0.1 ms in between. If the hardware timer is working correctly it will pass, and if the timing depends on a software delay it will fail. The same limit is used for the LED and the readings.
+- **Number of readings (±30):** The crystal of the ESP32 can be off by ±10 ppm, which is 3 readings in 300,000. I have allowed 10 times of that. If the difference is more than 30, the crystal cannot be the reason, and it means that readings are being lost.
+
+**<ins>Result of the ESP32</ins>**
+
+This is a 10 minute run with the LED, sampling and AWS working. The IMU and the web page are not added yet.
+
+| | Expected | Smallest gap | Largest gap | Average | Limit |
+|---|---|---|---|---|---|
+| LED | 100 ms | 99.997 ms | 100.004 ms | 100.001 ms | 99.9 to 100.1 ms |
+| Reading | 2 ms | 1.925 ms | 2.075 ms | 2.000 ms | 1.9 to 2.1 ms |
+
+| | Expected | Result | Limit |
+|---|---|---|---|
+| Number of readings | 300,000 | 299,998 | 299,970 to 300,030 |
+
+![Result of the ESP32](images/stage4_esp32_result.jpeg)
+
+- All the results are within the limits.
+- Both the averages are slow by around 5 ppm. This is from the crystal of the ESP32, which can be off by ±10 ppm.
+- The LED is off by less than 4 µs, since it is toggled in the interrupt itself. A reading can be off by up to around 75 µs, since the interrupt has to wake up a task for it. I will try to reduce this in the next stage.
+
+**<ins>Settings in STM32CubeMX</ins>**
+
+| Part | Setting |
+|---|---|
+| Clock | 8 MHz crystal, CPU at 168 MHz, timers at 84 MHz |
+| TIM5 | Prescaler 0, period 4294967295, interrupt on. Channel 2: rising edge, channel 3: both edges, channel 4: falling edge |
+| TIM4 | Channel 1 PWM on PB6, prescaler 83, period 1999, pulse 390 |
+| I2C2 | 100 kHz. It is used only once, to switch on the 1 second pulse of the DS3231 (register 0x0E) |
+
+**<ins>Steps to run</ins>**
+
+1. Open `stm32_checker` in STM32CubeIDE, using File > Import > Existing Projects into Workspace.
+2. Build it, and start it using Debug.
+3. Add `second`, `sample`, `led` and `done` in Live Expressions, and press Resume.
+4. `done` becomes 1 after 10 minutes, and the result is ready.

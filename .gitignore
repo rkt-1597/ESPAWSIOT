@@ -6,3 +6,6 @@ certs/
 *.pem
 *.key
 *.crt
+stm32_checker/Debug/
+stm32_checker/Release/
+stm32_checker/*.launch
