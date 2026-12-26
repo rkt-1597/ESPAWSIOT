@@ -25,9 +25,9 @@ At the end of each stage, the code is tagged in git as `stage-1`, `stage-2` and 
 
 ## Details of each stage
 
-Everything given below is built and tested on Fedora KDE 44, using ESP-IDF v6.1.1.
+The ESP32 code is built and tested on Fedora KDE 44, using ESP-IDF v6.1.1. The STM32F407 code in stage 4 is built and tested on Windows, using STM32CubeIDE.
 
-### Stage 1: LED blink
+## Stage 1: LED blink
 
 This stage checks that the ESP32 board and ESP-IDF are working. I started from the [blink example of ESP-IDF](https://github.com/espressif/esp-idf/tree/v6.1.1/examples/get-started/blink).
 
@@ -35,7 +35,7 @@ This stage checks that the ESP32 board and ESP-IDF are working. I started from t
 - I took the LED pin and the blink time settings from its `Kconfig.projbuild`. So they can be changed from menuconfig, without changing the code.
 - The default pin in that file is GPIO 8. On this module, GPIO 6 to 11 are connected to the flash ([ESP32-WROOM-32 datasheet](https://documentation.espressif.com/esp32-wroom-32_datasheet_en.html), section 2.2, note 2 below Table 2, p. 10). So I changed the default to GPIO 2, which has the LED of the board.
 
-Steps to build and flash:
+**<ins>Steps to build & flash</ins>**
 
 1. Open a terminal in which ESP-IDF v6.1.1 is activated.
 2. Go to the code of this stage using `git checkout stage-1`, and then `cd components/led`.
@@ -50,7 +50,7 @@ Result: The LED changes every 1 second, and its state is printed on the serial m
 
 This code uses vTaskDelay(), so its timing is not precise. It is replaced by a hardware timer in stage 3.
 
-### Stage 2: Wi-Fi and AWS
+## Stage 2: Wi-Fi and AWS
 
 This stage sends a test message to AWS every second, while the LED is blinking.
 
@@ -61,19 +61,19 @@ AWS and MQTT were new to me. So I first checked them with the `ssl_mutual_auth` 
 On AWS IoT Core :
 
 1. Created a certificate, and downloaded it with its private key and the Amazon Root CA 1 certificate.
-2. Created a policy. It allows a device to connect only with its own name, and to publish only to the topics starting with its own name.
-3. Created a thing named `esp32-asgn`.
+2. Created a thing named `esp32-asgn`.
+3. Created a policy. It allows a device to connect only with its own thing name, and to publish only to the topics starting with its own thing name.
 4. Attached the policy and the thing to the certificate.
 
 In the example, I changed the three certificate files, the broker address, the client ID (same as the name of the thing) and the topic. The message reached AWS.
 
-**Making the `cloud` component**
+**<ins>Making the `cloud` component</ins>**
 
 I moved the LED project to the top folder and made a component named `cloud` in it. Its code is made from two examples:
 
 | Part | Taken from | What I changed |
 |---|---|---|
-| MQTT settings and event handler | [`ssl_mutual_auth`](https://github.com/espressif/esp-mqtt/tree/b520bf48cd1753b2192e15491099d8ecadc16320/examples/ssl_mutual_auth) | The handler only notes if AWS is connected or not. The address and the client ID come from menuconfig |
+| MQTT settings and event handler | [`ssl_mutual_auth`](https://github.com/espressif/esp-mqtt/tree/b520bf48cd1753b2192e15491099d8ecadc16320/examples/ssl_mutual_auth) |  It notes if AWS is connected or not, and prints the confirmations and errors. The address and the client ID come from menuconfig, and the certificate files are mine |
 | Wi-Fi | [station example of ESP-IDF](https://github.com/espressif/esp-idf/tree/v6.1.1/examples/wifi/getting_started/station) | It does not wait for the connection, and it keeps trying till it connects |
 | `cloud_start()` and `cloud_send()` | Written by me | `main` uses only these two functions |
 
@@ -85,27 +85,40 @@ The reasons for these changes:
 - **`esp_mqtt_client_enqueue()` in place of `esp_mqtt_client_publish()`:** `publish()` can block for several seconds if the network is slow, and this would stop the LED. `enqueue()` only stores the message, and the task of ESP-MQTT sends it ([ESP-MQTT documentation](https://docs.espressif.com/projects/esp-mqtt/en/stable/esp32/), section API Reference, Functions).
 - **WPA2 or stronger:** The ESP32 does not join a Wi-Fi network with weaker security.
 
-**How it works**
+**<ins>How it works</ins>**
 
 1. `cloud_start()` prepares MQTT, switches on Wi-Fi and returns. The LED starts blinking immediately.
 2. When Wi-Fi starts, the ESP32 connects to the router. If it fails, it tries again.
 3. When it gets an IP address, it starts MQTT.
 4. When AWS accepts the connection, `cloud_send()` starts sending the messages with QoS 1.
 
-**Problems faced**
+**<ins>Problems faced</ins>**
 
 | Problem | Reason | Solution |
 |---|---|---|
-| The first ESP32 board restarted when Wi-Fi was switched on | Most probably its 3.3 V supply | Changed the board |
+| The first ESP32 board restarted when Wi-Fi was switched on | Most probably its 3.3 V supply, unfortunately couldn't check this, since I did not have a multimeter | Changed the board |
 | AWS disconnected the ESP32 just after it connected | The test client in the browser had the same client ID. AWS allows a client ID only once at a time | Used a different client ID in the browser |
 
-**Steps to build and flash**
+**<ins>Steps to build and flash</ins>**
 
-1. Go to the code of this stage using `git checkout stage-2`.
-2. Copy the three AWS files to `components/cloud/certs/` with the names `root_ca.pem`, `client.crt` and `client.key`.
-3. Run `idf.py set-target esp32` and `idf.py menuconfig`. In "Stage-2 Configuration", enter the Wi-Fi name, password, AWS domain name and thing name. The Wi-Fi should be 2.4 GHz.
-4. Run `idf.py -p /dev/ttyUSB0 flash monitor`.
-5. In the MQTT test client of AWS, subscribe to `esp32-asgn/test`.
+1. Open a terminal in which ESP-IDF v6.1.1 is activated.
+2. Go to the code of this stage using `git checkout stage-2`.
+3. Copy the three AWS files to `components/cloud/certs/` with the names `root_ca.pem`, `client.crt` and `client.key`.
+4. Set the chip and open the settings:
+
+```
+idf.py set-target esp32
+idf.py menuconfig
+```
+
+5. In "Stage-2 Configuration", enter the Wi-Fi name, password, AWS domain name and thing name. The Wi-Fi should be 2.4 GHz.
+6. Connect the board, and run this command. The port can be different on another laptop.
+
+```
+idf.py -p /dev/ttyUSB0 flash monitor
+```
+
+7. In the MQTT test client of AWS, subscribe to `esp32-asgn/test`.
 
 The certificates, private key and Wi-Fi password are not in this repository. They are present inside the built firmware, so the `.bin` file is also not added.
 
@@ -117,17 +130,17 @@ The certificates, private key and Wi-Fi password are not in this repository. The
 
 ![Log of the ESP32](images/stage2_esp32_log.png)
 
-- When the hotspot was off, the LED continued blinking and the ESP32 kept trying to connect. So switching on the network solved the problem.
+- When the hotspot was off, the LED continued blinking and the ESP32 kept trying to connect.
 
 ![Log of LED switching when no Wi-Fi](images/stage2_esp32_no_wifi_led_switch.png)
 
 The LED still uses vTaskDelay(). It is replaced by a hardware timer in stage 3.
 
-### Stage 3: Hardware timers and queue
+## Stage 3: Hardware timers and queue
 
 This stage makes the timing part. The values of the readings are made up, since the IMU is added in stage 5. So if a reading is lost here, the reason is in the timer, queue or sending, and not in the IMU.
 
-**How the parts are connected**
+**<ins>How the parts are connected</ins>**
 
 ```mermaid
 flowchart TB
@@ -151,7 +164,7 @@ flowchart TB
     MQTT -->|"around 10 messages per second"| AWS["AWS IoT Core"]
 ```
 
-**Components and their functions**
+**<ins>Components and their functions</ins>**
 
 | Component | What it does | Functions in the component |
 |---|---|---|
@@ -159,9 +172,9 @@ flowchart TB
 | `sampling` | Takes a reading every 2 ms and puts it in the queue | `sampling_timer_cb()`, `sampling_task()`, `add_to_queue()`, `sampling_init()`, `sampling_start()`, `sampling_enable_logging()`, `sampling_get()`, `sampling_removed()` |
 | `cloud` | Connects to Wi-Fi and AWS, and sends 50 readings in one message | `mqtt_init()`, `mqtt_event_handler()`, `wifi_init_sta()`, `event_handler()`, `lost_readings()`, `sending_task()`, `cloud_start()` |
 
-The queue is inside `sampling`, and the other components cannot use it directly. `cloud` gets the readings only through `sampling_get()`.
+The queue is inside `sampling` component, and the other components cannot use it directly. `cloud` gets the readings only through `sampling_get()`.
 
-**What `main` does**
+**<ins>What `main` does</ins>**
 
 1. `led_init()` prepares the LED pin and the LED timer.
 2. `sampling_init()` prepares the sample pin, queue, sampling task and sampling timer.
@@ -170,35 +183,21 @@ The queue is inside `sampling`, and the other components cannot use it directly.
 
 The work of `main` is over after this. The timers and tasks do everything.
 
-**What happens to one reading**
+**<ins>What happens to one reading</ins>**
 
 1. **`sampling_timer_cb()`:** The sampling timer reaches 2 ms and gives an interrupt, which calls this function. The timer starts again from 0 by itself. This function only wakes up the sampling task, since an interrupt should be over quickly and cannot wait.
 2. **`sampling_task()`:** It makes the sample pin high, notes the serial number, timestamp and values, and makes the pin low. The timestamp is from `esp_timer_get_time()`, which gives the time since startup in microseconds ([ESP Timer](https://docs.espressif.com/projects/esp-idf/en/v6.1/esp32/api-reference/system/esp_timer.html), section Obtaining Current Time).
-3. **`add_to_queue()`:** It puts the reading at the back of the queue using `xQueueSend()`. If the queue is full, it first takes out one reading using `xQueueReceive()` and counts it as removed. `xQueueReceive()` always takes from the front of the queue, so it is always the oldest reading.
+3. **`add_to_queue()`:** It puts the reading at the back of the queue using `xQueueSend()`. If the queue is full, it first takes out oldest reading using `xQueueReceive()` and counts it as removed. `xQueueReceive()` always takes from the front of the queue, so it is always the oldest reading.
 4. **`sampling_get()`:** The sending task uses this to take one reading from the front of the queue. If the queue is empty, it waits till a reading comes.
 5. **`sending_task()`:** When it has 50 readings, it makes one JSON message and sends it to `esp32-asgn/imu`.
 
-**When the readings start**
+**<ins>When the readings start</ins>**
 
 Connecting to AWS took from around 7 to 24 seconds in different runs, but the queue can hold only 5 seconds of readings. So the first readings were getting removed. Now the readings start only when AWS is connected for the first time. `mqtt_event_handler()` calls `sampling_enable_logging()` for this. I have not used a fixed delay, since the connection takes a different time in every run.
 
 The LED does not wait for this. If the network goes down later, the readings continue.
 
-**Size of the queue**
-
-The queue has a fixed size, which is decided when it is made in `sampling_init()`. It should be big enough for a short network problem, and small enough to leave RAM for Wi-Fi and MQTT. I selected 5 seconds:
-
-$$\text{readings in the queue} = 500 \times 5 = 2500$$
-
-$$\text{RAM needed} = 2500 \times 28\ \text{bytes} = 70{,}000\ \text{bytes} \approx 70\ \text{KB}$$
-
-**Why task notification and not a semaphore**
-
-Both can wake up a task from an interrupt. But as per FreeRTOS, a task notification is 45% faster and uses less RAM ([Task notifications, FreeRTOS](https://FreeRTOS.org/RTOS_Task_Notification_As_Counting_Semaphore.html)). A semaphore is useful when more than one task can wait for it, but here only one task has to be woken up.
-
-`vTaskNotifyGiveFromISR()` adds 1 to a count, and `ulTaskNotifyTake()` returns this count and makes it 0 again ([FreeRTOS, ESP-IDF](https://docs.espressif.com/projects/esp-idf/en/v6.1/esp32/api-reference/system/freertos_idf.html), function `ulTaskNotifyTake`). So it is normally 1. If the task is late and the timer has called twice, it is 2. I add this count to the serial number, so a serial number is skipped and the missed reading can be noticed.
-
-**Why 50 readings in one message**
+**<ins>Why 50 readings in one message</ins>**
 
 AWS IoT Core allows 100 messages per second on one connection ([Limits of AWS IoT Core](https://docs.aws.amazon.com/general/latest/gr/iot-core.html), row Publish requests per second per connection). If every reading is sent separately, there will be 500 messages per second. With 50 readings in one message:
 
@@ -210,7 +209,7 @@ $$\text{time for 50 readings} = \frac{50}{500} = 0.1\ \text{s}$$
 
 So the aim is roughly 10 messages of 50 readings every second. The exact time of a message can change a little because of the network, but this does not affect the readings, since each one has its own timestamp. This can be checked on AWS by comparing two messages which came one after the other. The first serial number should differ by 50, and its timestamp by around 100,000 µs.
 
-**How I check that no reading is lost**
+**<ins>How I check readings lost</ins>**
 
 Every reading is either sent, or removed because the queue was full. So this should always be 0:
 
@@ -221,16 +220,30 @@ $$\text{lost} = \text{last serial number} - \text{readings sent} - \text{reading
 - **`removed`:** It increases only when the network is down or too slow for more than 5 seconds, for example when Wi-Fi goes on and off. Till then, the queue has space (2500 / 500 = 5 seconds), so nothing has to be removed. The timing part does not cause it.
 - **`lost`:** It should always be 0. If it is not, there is a mistake in the code.
 
-**Problem faced**
+**<ins>Size of the queue</ins>**
+
+The queue has a fixed size, which is decided when it is made in `sampling_init()`. It should be big enough for a short network problem, and small enough to leave RAM for Wi-Fi and MQTT. I selected 5 seconds:
+
+$$\text{readings in the queue} = 500 \times 5 = 2500$$
+
+$$\text{RAM needed} = 2500 \times 28\ \text{bytes} = 70{,}000\ \text{bytes} \approx 70\ \text{KB}$$
+
+**<ins>Why task notification and not a semaphore for sampling task</ins>**
+
+Both can wake up a task from an interrupt. But as per FreeRTOS, a task notification is 45% faster and uses less RAM ([Task notifications, FreeRTOS](https://FreeRTOS.org/RTOS_Task_Notification_As_Counting_Semaphore.html)). A semaphore is useful when more than one task can wait for it, but here only one task has to be woken up.
+
+`vTaskNotifyGiveFromISR()` adds 1 to a count, and `ulTaskNotifyTake()` returns this count and makes it 0 again ([FreeRTOS, ESP-IDF](https://docs.espressif.com/projects/esp-idf/en/v6.1/esp32/api-reference/system/freertos_idf.html), function `ulTaskNotifyTake`). So it is normally 1. If the task is late and the timer has called twice, it is 2. I add this count to the serial number, so a serial number is skipped and the missed reading can be noticed.
+
+**<ins>Problem faced</ins>**
 
 In some runs, the count of removed readings was high even after connecting, i.e. the sending was too slow. I found three reasons for it.
 
 *Reason 1: `enqueue()` and `publish()`.* ESP-MQTT has two functions for sending ([ESP-MQTT documentation](https://docs.espressif.com/projects/esp-mqtt/en/stable/esp32/), section API Reference, Functions):
 
-| Function | What it does | Effect |
-|---|---|---|
-| `esp_mqtt_client_enqueue()` | Only stores the message. The task of ESP-MQTT sends one stored message, and then waits for up to 1 second for a reply before sending the next one | If the reply from AWS takes 200 ms, only 5 messages can go in one second, but 10 are needed |
-| `esp_mqtt_client_publish()` | Sends the message immediately, and keeps a copy till AWS confirms it | It does not wait for the reply of the previous message |
+| Function | Effect |
+|---|---|
+| `esp_mqtt_client_enqueue()` | If the reply from AWS takes 200 ms, only 5 messages can go in one second, but 10 are needed |
+| `esp_mqtt_client_publish()` | It does not wait for the reply of the previous message |
 
 In stage 2, I used `enqueue()` since `publish()` can block, and the LED was in the same loop. Now the sending has its own task, so blocking does not affect the LED and the sampling. So I changed it to `publish()`.
 
@@ -244,7 +257,7 @@ Now 10 messages take around 17,000 bytes per second. With the actual IMU values,
 
 After these changes, the count increased only when the internet itself stopped.
 
-**Settings**
+**<ins>Settings</ins>**
 
 The timers are on core 1, and the network work is on core 0. An interrupt runs on the core on which it is set up. So `app_main()` runs on core 1, since it sets up both the timers. These are set in menuconfig, under Component config:
 
@@ -293,7 +306,7 @@ idf.py -p /dev/ttyUSB0 flash monitor
 
 ![Log after connecting again](images/stage3_net_intermittent_p2.png)
 
-### <ins>Stage 4: Measuring the timing using STM32F407</ins>
+## Stage 4: Measuring the timing using STM32F407
 
 The ESP32 cannot find an error in its own clock. So in this stage, an STM32F407 board measures the timing of the ESP32 from outside. It is only a measuring tool, and not a part of the device. I already had this board and the DS3231 module.
 
