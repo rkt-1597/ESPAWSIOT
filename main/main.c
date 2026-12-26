@@ -1,52 +1,26 @@
 #include <stdio.h>
+#include <inttypes.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "driver/gpio.h"
 #include "esp_log.h"
-#include "sdkconfig.h"
 
 #include "cloud.h"
+#include "led.h"
+#include "sampling.h"
 
-static const char *TAG = "stage-2-aws-and-wifi";
-
-/* Use project configuration menu (idf.py menuconfig) to choose the GPIO to blink,
-   or you can edit the following line and set a number here.
-*/
-
-#define BLINK_GPIO CONFIG_BLINK_GPIO
-
-static uint8_t s_led_state = 0;
-
-static void blink_led(void)
-{
-    /* Set the GPIO level according to the state (LOW or HIGH)*/
-    gpio_set_level(BLINK_GPIO, s_led_state);
-}
-
-static void configure_led(void)
-{
-    ESP_LOGI(TAG, "Example configured to blink GPIO LED %d!", BLINK_GPIO);
-    gpio_reset_pin(BLINK_GPIO);
-    /* Set the GPIO as a push/pull output */
-    gpio_set_direction(BLINK_GPIO, GPIO_MODE_OUTPUT);
-}
+static const char *TAG = "stage-3-hardware-timers";
 
 void app_main(void)
 {
-    int count = 0;
-    char msg[40];
+    reading_t reading;
 
-    configure_led();
+    ESP_LOGI(TAG, "Running on core %d", xPortGetCoreID());
+
+    /* Prepare both, and then start both together */
+    led_init();
+    sampling_init();
+    led_start();
+    sampling_start();
+
     cloud_start();
-
-    while (1) {
-        ESP_LOGI(TAG, "Turning the LED %s!", s_led_state == true ? "ON" : "OFF");
-        blink_led();
-        s_led_state = !s_led_state;
-
-        snprintf(msg, sizeof(msg), "{\"test\": %d}", ++count);
-        cloud_send(msg);
-
-        vTaskDelay(CONFIG_BLINK_PERIOD / portTICK_PERIOD_MS);
-    }
 }

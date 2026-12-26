@@ -13,7 +13,7 @@ If the smallest and the largest gap are both within the limit, then every gap in
 
 ## How the data on AWS is checked
 
-A small script on my laptop receives the data from AWS and saves it in a file. Then it checks if any serial number is missing. Every message has the time of its first reading, so the script also finds how long the message took to arrive.
+A small script on my laptop receives the data from AWS and saves it in a file. Then it checks if any serial number is missing. The ESP32 finds how long each message took, from the time of its first reading to the confirmation from AWS.
 
 ## Tests
 

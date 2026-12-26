@@ -164,7 +164,7 @@ flowchart TB
 1. At startup, the ESP32 checks that the MPU6050 is connected, and sets its low pass filter. If it is not found, an error is printed and no data is sent.
 2. A hardware timer gives an interrupt every 2 ms (= 1/500 Hz). The interrupt only wakes up the sampling task. The IMU is not read inside the interrupt, since the transfer takes around 0.39 ms and an interrupt should be over quickly.
 3. The sampling task makes the sample pin high, notes the timestamp and reads the 14 bytes. Then it makes the pin low again.
-4. It puts the reading in the queue, along with its timestamp and serial number.
+4. It puts the reading in the queue, along with its timestamp and serial number. This starts only when AWS is connected for the first time, since the queue can hold only 5 seconds of readings. If the network goes down later, the readings continue.
 5. If the IMU does not reply, the entry is still added with its serial number and timestamp, and it is marked as missed. It is sent as `---` in place of the values, so that a missed reading can be identified.
 6. The queue can hold 5 seconds of readings. If it is full, the oldest reading is removed and counted, and the new reading is added. In real time data, the latest readings are more useful than the old ones. The missing serial numbers show which readings were removed.
 
@@ -208,7 +208,7 @@ Both the timers run from the same crystal, so we can consider that this gap of 1
 ### 5.4 Sending data to AWS
 
 1. The sending task takes 50 readings from the queue and makes one message in JSON format.
-2. Each message has the firmware version, the actual time of its first reading and the 50 readings. The actual time is taken from an internet time server.
+2. Each message has the firmware version, the 50 readings, and the number of readings which were removed or lost. Every reading has its own serial number and timestamp.
 3. The message is sent to AWS IoT Core over MQTT, with QoS 1.
 
 **Why 50 readings in one message:** AWS IoT Core has a limit of 100 messages per second on one connection [[17]](#ref-17). This limit is on the number of messages, and not on the number of readings. One message can have many readings in it. There are 500 readings every second, so:

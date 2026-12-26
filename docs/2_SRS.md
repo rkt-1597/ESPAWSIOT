@@ -79,7 +79,7 @@ The IMU readings are not sent one by one. 50 readings are sent together in one m
 
 After this, the message goes over Wi-Fi and the internet to AWS. This time is different for every message and it is not in my control. So I have left the remaining 0.9 second for it.
 
-I have not kept a limit smaller than 1 second because of the way this delay is measured. The ESP32 writes the current time in every message, and my laptop notes the time when the message comes. Both of them get the current time from the internet, but one can be ahead of the other by some tens of milliseconds. So the measured delay can also be wrong by this much. This does not matter for a limit of 1 second, but it would matter for a limit like 50 ms.
+To measure this delay, the ESP32 notes the time when a reading is taken, and the time when AWS confirms that it has received the message. Both the times are from the same clock, so they can be compared directly. The confirmation also takes some time to come back, so the actual delay is less than the measured one.
 
 ### SRS-4: ± 0.1 ms in v1.0 and ± 0.5 ms in v1.1
 
