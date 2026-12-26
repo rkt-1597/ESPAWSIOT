@@ -11,7 +11,8 @@ This document has the components I selected, the choice of bus, how the timing i
 - It has two cores [[2]](#ref-2). This work can be done on a single core also, but with two cores, the network work can be kept away from the timing work.
 - nRF52840 and STM32F407 were the other options I had, but they do not have Wi-Fi.
 - I already had this board, and I have used ESP32 with FreeRTOS before.
-- Espressif does not recommend this module for new designs now [[1]](#ref-1). So for a product, I would use ESP32-WROOM-32E.
+- I already had two ESP32 boards, and I have used ESP32 with FreeRTOS before.
+- I started with a 38-pin board. The LED program worked on it, but it restarted every time Wi-Fi was switched on, on the laptop and also on a 5V 2A adapter. The module needs a supply which can give at least 0.5 A [[1]](#ref-1). Most probably, this board cannot supply it now, but I couldn't measured it since didn't have access to a multimeter at the moment. So I changed to an ESP32 DevKit V1 board (ESP32-32), and the same program worked on it.
 
 ### IMU: MPU6050
 
@@ -342,7 +343,7 @@ The MPU6050 has two separate documents. The product specification has the electr
 
 Datasheets and manuals:
 
-1. <a id="ref-1"></a>[ESP32-WROOM-32 datasheet v3.8, Espressif](https://documentation.espressif.com/esp32-wroom-32_datasheet_en.html): title page (not recommended for new designs), section 7, Figure 5, p. 34 (crystal)
+1. <a id="ref-1"></a>[ESP32-WROOM-32 datasheet v3.8, Espressif](https://documentation.espressif.com/esp32-wroom-32_datasheet_en.html): title page (not recommended for new designs), section 7, Figure 5, p. 34 (crystal), section 5.2, Table 13, p. 26 (supply current)
 2. <a id="ref-2"></a>[ESP32 datasheet v5.3, Espressif](https://documentation.espressif.com/esp32_datasheet_en.pdf): section 4.1.1, p. 26 (cores), section 4.4.1, p. 31 (timers)
 3. <a id="ref-3"></a>[MPU6050 product specification, Rev 3.4, TDK InvenSense](https://product.tdk.com/system/files/dam/doc/product/sensor/mortion-inertial/imu/data_sheet/mpu-6000-datasheet1.pdf): section 3.1, p. 7 and 8 (only I2C on MPU6050), section 6.6, p. 17 (accuracy of its clock), section 9.5, p. 37 (use of CS in SPI)
 4. <a id="ref-4"></a>[MPU6050 register map, Rev 4.0, InvenSense](https://cdn.sparkfun.com/datasheets/Sensors/Accelerometers/RM-MPU-6000A.pdf): section 2, p. 5 (SPI speed of MPU6000), section 4.3, p. 13 (low pass filter and 1 kHz rate), section 4.18, p. 30 (accelerometer and burst read), section 4.19, p. 31 (temperature), section 4.20, p. 32 (gyroscope)

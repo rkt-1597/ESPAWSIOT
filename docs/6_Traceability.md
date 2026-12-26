@@ -19,7 +19,7 @@ The rows are in the order of the project stages. The Stage column shows the stag
 | 7 | OTA update fails | PR-5 | SRS-10 | HRS-3, 5 | 5.6 | `ota`, `web_page` | T13 | Pending |
 
 - Stage 1 is only for checking the board and the tools, and stage 8 is for doing all the tests together. So they do not have their own rows.
-- HRS-10 (3.3 V signals and common ground) is common for the whole setup, so I will check it once before powering the boards.
+- HRS-10 (3.3 V signals and common ground) and HRS-11 (supply of the ESP32 board) are common for the whole setup, so I will check them once before the final tests.
 
 ## How I use this table
 

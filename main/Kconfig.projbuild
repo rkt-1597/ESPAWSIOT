@@ -1,4 +1,4 @@
-menu "Stage-1: LED Blink Configuration"
+menu "Stage-2 Configuration"
 
     config BLINK_GPIO
         int "Blink GPIO number"
@@ -15,5 +15,18 @@ menu "Stage-1: LED Blink Configuration"
         default 1000
         help
             Define the blinking period in milliseconds.
+
+    config WIFI_SSID
+        string "Wi-Fi name (2.4 GHz)"
+
+    config WIFI_PASSWORD
+        string "Wi-Fi password"
+
+    config AWS_ENDPOINT
+        string "AWS IoT Core domain name"
+
+    config AWS_THING_NAME
+        string "Thing name, also used as the client ID"
+        default "esp32-asgn"
 
 endmenu

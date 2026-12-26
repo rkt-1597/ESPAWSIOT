@@ -6,7 +6,7 @@ The timing is measured from outside by a separate STM32F407 board. The clock of 
 
 ## Hardware used
 
-- ESP32-WROOM-32 development board
+- ESP32 DevKit V1 board
 - MPU6050 (GY-521 module)
 - STM32F407VET6 development board
 - DS3231 RTC module

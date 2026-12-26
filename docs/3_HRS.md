@@ -14,6 +14,7 @@ This document gives what the hardware should have, so that the project can work 
 | HRS-8 | include a second board to measure the timing | The ESP32 cannot find an error in its own clock |
 | HRS-9 | include a reference clock with an accuracy of ±2 ppm | To check the clock of the second board |
 | HRS-10 | use 3.3 V signals and a common ground on all the boards | To connect the boards directly |
+| HRS-11 | have a 3.3 V supply on the ESP32 board which can give at least 0.5 A | Wi-Fi needs much more current than the rest of the work |
 
 ## Explanation
 
@@ -65,6 +66,10 @@ I already had an STM32F407VET6 board. It is suitable for this because:
 
 The STM32F407 board also has a crystal, but its accuracy is not known. I already had a DS3231 module, which has an accuracy of ±2 ppm from 0 °C to 40 °C and can give one pulse every second [[5]](#ref-5). So it is used to check the clock of the STM32F407.
 
+### HRS-11: Supply of the ESP32 board
+
+The datasheet asks for a supply of at least 0.5 A for this module [[6]](#ref-6). My first ESP32 board could blink an LED, but it restarted every time Wi-Fi started, even with a 5 V 2 A adapter. So I changed to another ESP32 board, which works with Wi-Fi.
+
 ## References
 
 The section or page used is given with each reference.
@@ -76,3 +81,4 @@ The STM32F407, MPU6050 and DS3231 are on ready boards here, while these datashee
 3. <a id="ref-3"></a>[STM32F407 reference manual (RM0090), Rev 23, STMicroelectronics](https://www.st.com/resource/en/reference_manual/rm0090-stm32f405415-stm32f407417-stm32f427437-and-stm32f429439-advanced-armbased-32bit-mcus-stmicroelectronics.pdf): section 18.3.5, p. 604 (input capture)
 4. <a id="ref-4"></a>[STM32F407 datasheet, Rev 12, STMicroelectronics](https://www.st.com/resource/en/datasheet/stm32f407vg.pdf): Table 4, p. 33 (timers)
 5. <a id="ref-5"></a>[DS3231 datasheet, Rev 10, Analog Devices](https://www.analog.com/media/en/technical-documentation/data-sheets/ds3231.pdf): p. 1 and p. 3 (accuracy), p. 9 (SQW pin)
+6. <a id="ref-6"></a>[ESP32-WROOM-32 datasheet v3.8, Espressif](https://documentation.espressif.com/esp32-wroom-32_datasheet_en.html): section 5.2, Table 13, p. 26 (minimum current of the supply)

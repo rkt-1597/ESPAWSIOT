@@ -5,7 +5,9 @@
 #include "esp_log.h"
 #include "sdkconfig.h"
 
-static const char *TAG = "stage-1-blinky";
+#include "cloud.h"
+
+static const char *TAG = "stage-2-aws-and-wifi";
 
 /* Use project configuration menu (idf.py menuconfig) to choose the GPIO to blink,
    or you can edit the following line and set a number here.
@@ -31,14 +33,20 @@ static void configure_led(void)
 
 void app_main(void)
 {
-    /* Configure the peripheral according to the LED type */
+    int count = 0;
+    char msg[40];
+
     configure_led();
+    cloud_start();
 
     while (1) {
         ESP_LOGI(TAG, "Turning the LED %s!", s_led_state == true ? "ON" : "OFF");
         blink_led();
-        /* Toggle the LED state */
         s_led_state = !s_led_state;
+
+        snprintf(msg, sizeof(msg), "{\"test\": %d}", ++count);
+        cloud_send(msg);
+
         vTaskDelay(CONFIG_BLINK_PERIOD / portTICK_PERIOD_MS);
     }
 }
