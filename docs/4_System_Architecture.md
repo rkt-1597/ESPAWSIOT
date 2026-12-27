@@ -10,15 +10,14 @@ This document has the components I selected, the choice of bus, how the timing i
 - It has four hardware timers [[2]](#ref-2). Two of them are used here, one for the IMU and one for the LED.
 - It has two cores [[2]](#ref-2). This work can be done on a single core also, but with two cores, the network work can be kept away from the timing work.
 - nRF52840 and STM32F407 were the other options I had, but they do not have Wi-Fi.
-- I already had this board, and I have used ESP32 with FreeRTOS before.
 - I already had two ESP32 boards, and I have used ESP32 with FreeRTOS before.
-- I started with a 38-pin board. The LED program worked on it, but it restarted every time Wi-Fi was switched on, on the laptop and also on a 5V 2A adapter. The module needs a supply which can give at least 0.5 A [[1]](#ref-1). Most probably, this board cannot supply it now, but I couldn't measured it since didn't have access to a multimeter at the moment. So I changed to an ESP32 DevKit V1 board (ESP32-32), and the same program worked on it.
+- I started with a 38-pin board. The LED program worked on it, but it restarted every time Wi-Fi was switched on, on the laptop and also on a 5V 2A adapter. The module needs a supply which can give at least 0.5 A [[1]](#ref-1). Most probably, this board cannot supply it now, but I could not measure it, since I did not have a multimeter at that time. So I changed to an ESP32 DevKit V1 board (ESP32-32), and the same program worked on it.
 
-### IMU: MPU6050
+### IMU: MPU6500
 
 - It has a 3-axis accelerometer and a 3-axis gyroscope, and it can give 1000 readings per second [[4]](#ref-4). So reading it at 500 Hz is possible.
-- I have used it before, and it was the 6-axis IMU which I could get within the given time.
-- TDK has marked it as obsolete now, and recommends ICM-42670-P in its place [[5]](#ref-5). So for a product, I would use that.
+- I bought the board as an MPU6050, but the chip on it is an MPU6500. I found this from its ID in stage 5. I have used the MPU6050 before, and this was the 6-axis IMU which I could get within the given time.
+- TDK does not recommend the MPU6500 for new designs now, and the MPU6050 is obsolete. In place of the MPU6050, it recommends the ICM-42670-P [[5]](#ref-5). So for a product, I would use that.
 
 ### RTOS: FreeRTOS, using ESP-IDF v6.1.1
 
@@ -51,7 +50,7 @@ The IMU is connected over I2C at 400 kHz. The requirement was to transfer one re
 
 ### What is transferred in one reading
 
-MPU6050 keeps its latest reading in 14 registers of 1 byte each, one after the other [[4]](#ref-4):
+The IMU keeps its latest reading in 14 registers of 1 byte each, one after the other [[4]](#ref-4):
 
 | Registers | Data | Bytes |
 |---|---|---|
@@ -73,16 +72,16 @@ On I2C, every byte takes 9 clock pulses: 8 for the data and 1 for the acknowledg
 
 | Part of the transfer | Bits |
 |---|---|
-| Address of the MPU6050 (to write) | 9 |
+| Address of the IMU (to write) | 9 |
 | Register number (0x3B) | 9 |
-| Address of the MPU6050 again (to read) | 9 |
+| Address of the IMU again (to read) | 9 |
 | 14 bytes of data | 14 x 9 = 126 |
 | Start, repeated start and stop | around 3 |
 | Total | around 156 |
 
 At 400 kHz, one bit takes 1 / 400,000 second = 2.5 µs. So one reading takes 156 x 2.5 µs = 390 µs, i.e. around 0.39 ms. This is around 20% of the 2 ms (= 1/500 Hz) available.
 
-This is a calculated value, so the actual time is also measured. The ESP32 keeps the sample pin high during the whole transfer, and the STM32F407 measures how long the pin stays high.
+This is a calculated value, so the actual time is also measured. The ESP32 keeps the sample pin high during the whole transfer, and the STM32F407 measures how long the pin stays high. In stage 8, it was up to 0.66 ms (T4), i.e. around 33% of the 2 ms. It is more than the calculated value, since it also has the time taken by the I2C library and the driver.
 
 ### Why I2C and not SPI
 
@@ -90,18 +89,18 @@ For this project, I2C is the better option for these reasons:
 
 1. **It is fast enough.** SPI would finish the same transfer sooner, but the next reading is due only after 2 ms. So the extra speed has no use here.
 2. **It needs only two wires.** SPI needs four, and one of them is CS (chip select). When there is only one sensor, CS is not needed for selecting the sensor. But it still cannot be removed, since the sensor uses it to know where a transfer starts and ends [[3]](#ref-3). I2C does this on the same two wires, using the start and stop conditions [[9]](#ref-9).
-3. **It tells when something is wrong.** The MPU6050 has to acknowledge every byte it receives. So if a wire comes out, the ESP32 knows it immediately and marks that reading as missed. SPI has no acknowledgement, so it can keep reading wrong values without any error.
+3. **It tells when something is wrong.** The IMU has to acknowledge its address and the register number in every transfer. So if a wire comes out, the ESP32 comes to know, and marks that reading as missed. SPI has no acknowledgement, so it can keep reading wrong values without any error.
 
-MPU6050 also supports only I2C [[3]](#ref-3), so the sensor matches with this choice.
+The MPU6500 also supports SPI [[3]](#ref-3), but my board does not have the CS pin. So only I2C can be used on this board.
 
 | | I2C | SPI |
 |---|---|---|
 | Wires | 2 for all the sensors | 4, and 1 more for every additional sensor |
-| Speed | 400 kHz | Much higher. For example, 20 MHz on MPU6000, which is the SPI version of this sensor [[4]](#ref-4) |
+| Speed | 400 kHz | Much higher. For example, up to 20 MHz for the readings of the MPU6500 [[3]](#ref-3) |
 | Acknowledgement | After every byte | None |
 | Better when | There are only a few sensors, and the rate is up to around 1 kHz | The rate is several kHz, or many sensors have to be read together |
 
-For example, five such IMUs at 500 Hz would need 5 x 0.39 = 1.95 ms out of every 2 ms on I2C. In that case, I would use SPI.
+For example, one reading actually takes at least 0.6 ms (T4). So four such IMUs at 500 Hz would need 4 x 0.6 = 2.4 ms on I2C, but only 2 ms is available. In that case, I would use SPI.
 
 ## 3. Precision of operation
 
@@ -118,17 +117,18 @@ These are the things which can disturb the timing, and what I have done for each
 | Clock of the IMU | It can be off by around 1% [[3]](#ref-3), i.e. 495 to 505 Hz instead of 500 Hz | The ESP32 decides when to take a reading, and not the IMU |
 | Crystal of the ESP32 | ±10 ppm [[1]](#ref-1), i.e. ±0.001 ms in 100 ms | It cannot be removed, so it is measured using the DS3231 |
 | Wi-Fi and AWS work | It can take the CPU at any time | It runs on core 0, and the timing work runs on core 1 |
+| Wi-Fi going off and on | In stage 8 (T10), a reading was 0.4 ms late in one run, and 3 readings were skipped in another | This is not solved yet. The most probable reason is given in T10 |
 | Slow network | Sending can take up to a few seconds | The sampling task only puts the reading in a queue, and never waits for the network |
 | Both the timers firing together | One has to wait for the other | The LED timer is kept 1 ms ahead of the sampling timer. This is explained in section 5.3 |
 | Writing to the flash during OTA | All the tasks stop while the flash is being written [[13]](#ref-13) | The LED is toggled by an interrupt which is kept in RAM, so it keeps blinking. The IMU readings are paused till the update is over |
 
-What remains is the small delay between the timer firing and the reading actually starting, which should be a few microseconds. The timestamp is noted just before the IMU is read. So if a reading starts 5 µs late, its timestamp is also 5 µs more, and this delay can be seen in the data. The STM32F407 also measures the same moment from outside.
+What remains is the small delay between the timer firing and the reading actually starting. In the 10 minute test of stage 8 (T5), the gaps were off by up to 0.015 ms because of this. The timestamp is noted just before the IMU is read. So if a reading starts 5 µs late, its timestamp is also 5 µs more, and this delay can be seen in the data. The STM32F407 also measures the same moment from outside.
 
 ## 4. High level design
 
 ```mermaid
 flowchart TB
-    IMU["MPU6050"] -->|"I2C"| S
+    IMU["MPU6500"] -->|"I2C"| S
     subgraph ESP32
         subgraph C1["Core 1: timing"]
             S["Sampling task,<br/>every 2 ms"]
@@ -161,26 +161,26 @@ flowchart TB
 
 ### 5.1 Reading the IMU
 
-1. At startup, the ESP32 checks that the MPU6050 is connected, and sets its low pass filter. If it is not found, an error is printed and no data is sent.
-2. A hardware timer gives an interrupt every 2 ms (= 1/500 Hz). The interrupt only wakes up the sampling task. The IMU is not read inside the interrupt, since the transfer takes around 0.39 ms and an interrupt should be over quickly.
+1. At startup, the ESP32 checks that the IMU is connected, and sets its low pass filter. If it is not found, an error is printed and no data is sent.
+2. A hardware timer gives an interrupt every 2 ms (= 1/500 Hz). The interrupt only wakes up the sampling task. The IMU is not read inside the interrupt, since a reading takes around 0.6 ms and an interrupt should be over quickly.
 3. The sampling task makes the sample pin high, notes the timestamp and reads the 14 bytes. Then it makes the pin low again.
 4. It puts the reading in the queue, along with its timestamp and serial number. This starts only when AWS is connected for the first time, since the queue can hold only 5 seconds of readings. If the network goes down later, the readings continue.
-5. If the IMU does not reply, the entry is still added with its serial number and timestamp, and it is marked as missed. It is sent as `---` in place of the values, so that a missed reading can be identified.
+5. If the IMU does not reply, the entry is still added with its serial number and timestamp, and it is marked as missed. It is sent as `---` in place of the values, so that a missed reading can be identified. The next 500 readings (1 second) are also marked as missed without trying the IMU, and then it is tried again. This was added in stage 8, since one failed reading takes around 0.3 seconds. No other reading can be taken during this time, so these are counted in `lost`.
 6. The queue can hold 5 seconds of readings. If it is full, the oldest reading is removed and counted, and the new reading is added. In real time data, the latest readings are more useful than the old ones. The missing serial numbers show which readings were removed.
 
-I am using a ready library for setting up the MPU6050 [[15]](#ref-15), so I do not have to write its driver from the beginning.
+I am using a ready library of the MPU6050 for setting up the IMU [[15]](#ref-15), so I do not have to write its driver from the beginning. It works for the MPU6500 also, except the filter of the accelerometer, which I set in my code.
 
 **Low pass filter:** Taking 500 readings per second is like taking 500 photos per second. To catch one complete vibration, at least 2 photos are needed. So the fastest vibration which can be caught is 500 / 2 = 250 per second, i.e. 250 Hz. If something vibrates faster than this, the readings show a slower movement which was never there. This is called aliasing.
 
-So the vibrations above 250 Hz have to be reduced before the reading is taken. MPU6050 has a low pass filter inside it for this. It has a few fixed settings, and each setting has one value for the accelerometer and one for the gyroscope [[4]](#ref-4):
+So the vibrations above 250 Hz have to be reduced before the reading is taken. The MPU6500 has low pass filters inside it for this, one for the accelerometer and one for the gyroscope. Both have a few fixed settings [[4]](#ref-4):
 
 | Accelerometer | Gyroscope | Selected or not |
 |---|---|---|
-| 260 Hz | 256 Hz | No, it is above 250 Hz |
-| 184 Hz | 188 Hz | **Yes**, it is the highest one below 250 Hz |
-| 94 Hz and lower | 98 Hz and lower | No, it would also reduce more of the actual movement |
+| 460 Hz | 250 Hz | No, it is not below 250 Hz |
+| 184 Hz | 184 Hz | **Yes**, it is the highest one below 250 Hz |
+| 92 Hz and lower | 92 Hz and lower | No, it would also reduce more of the actual movement |
 
-This filter delays the data by around 2 ms.
+This filter delays the accelerometer data by 5.8 ms and the gyroscope data by 2.9 ms [[4]](#ref-4).
 
 **Timestamp and serial number:** The timestamp is the time since startup in microseconds. A 32-bit number would overflow in around 71 minutes, so a 64-bit number is used. The serial number increases only by 1 every 2 ms, so a 32-bit number is enough for around 99 days.
 
@@ -201,7 +201,7 @@ To avoid this, the LED timer starts counting from 1 ms instead of 0 [[12]](#ref-
 | Sampling timer | 0 ms | 2, 4, 6 ... 98, 100, 102 ms |
 | LED timer | 1 ms | 99, 199, 299 ms |
 
-The sampling interrupts always come at an even number and the LED interrupts at an odd number, so they never come together. For example, one IMU reading is taken at 98 ms and it is over by around 98.4 ms. The LED toggles at 99 ms, and the next reading is taken at 100 ms. So nothing has to wait, and the gap between two LED toggles is still 100 ms. In v1.1, the LED toggles at 499, 999, 1499 ms, which are also odd numbers.
+The sampling interrupts always come at an even number and the LED interrupts at an odd number, so they never come together. For example, one IMU reading is taken at 98 ms and it is over by around 98.7 ms. The LED toggles at 99 ms, and the next reading is taken at 100 ms. So nothing has to wait, and the gap between two LED toggles is still 100 ms. In v1.1, the LED toggles at 499, 999, 1499 ms, which are also odd numbers.
 
 Both the timers run from the same crystal, so we can consider that this gap of 1 ms does not change, even after many hours.
 
@@ -237,20 +237,20 @@ I selected QoS 1 so that a message is not lost without knowing. If a message rea
 
 The ESP32 runs a small web server. Its page has:
 
-- the state of the LED with the time of the change, for example `LED ON 12500123`
-- the number of changes received
+- the state of the LED, and the time since startup
+- the last 10 changes, with the time of each
 - the firmware version
 - the Update button for OTA, and its result
 
-The number after ON or OFF is the time of the change, in microseconds from startup. In v1.0, it should increase by 100,000 ± 100 at every change, which is the limit of 100 ms ± 0.1 ms given in the SRS. If a change is missed, it can also be seen from this number.
+The time is shown in seconds, with 4 digits after the decimal point. In v1.0, it should increase by 0.1 s at every change, and in v1.1 by 0.5 s. If a change is missed, it can also be seen from this. This time is from the clock of the ESP32, which is off by only around 5 ppm, as measured in stage 4.
 
 The page keeps a connection open with the ESP32 (WebSocket) [[19]](#ref-19). So the new state is sent to the phone as soon as the LED changes, and the page does not have to be refreshed.
 
 ### 5.6 OTA update
 
 1. The `.bin` file of the new firmware is uploaded to a private S3 bucket from the AWS console.
-2. I create a temporary download link for this file [[21]](#ref-21). I send this link and the new version number to the ESP32, as an MQTT message from the AWS console.
-3. The web page now shows that a new version is available, and I press the Update button.
+2. I create a temporary download link for this file [[21]](#ref-21), and set it in menuconfig while building firmware 1.0.
+3. I press the Update button on the web page.
 4. The IMU readings are paused, i.e. core 1 stops reading the IMU and nothing new is added to the queue. The readings which are already in the queue are sent to AWS.
 5. The OTA task downloads the file over HTTPS [[20]](#ref-20), and writes it in the flash slot which is not in use. The LED continues to blink during this.
 6. After the complete file is received and verified, the ESP32 restarts with the new firmware. The IMU readings start again, the LED toggles every 500 ms (1 Hz), and the web page shows version 1.1.
@@ -325,11 +325,11 @@ The sampling task has the highest priority, and it is the only one of my tasks o
 │   ├── cloud/         (Wi-Fi and MQTT)
 │   ├── led/           (LED timer and LED queue)
 │   ├── sampling/      (2 ms timer, sampling task and reading queue)
-│   ├── imu/           (setting up and reading the MPU6050)
+│   ├── imu/           (setting up and reading the IMU)
 │   ├── web_page/      (web server and the page)
 │   └── ota/           (firmware update)
 ├── stm32_checker/     (separate project for the STM32F407)
-├── tools/             (laptop script which saves the data from AWS and checks it)
+├── tools/             (laptop scripts which save the data from AWS, check it and make graphs)
 └── docs/
 ```
 
@@ -337,17 +337,17 @@ The sampling task has the highest priority, and it is the only one of my tasks o
 
 The section or page used is given with each reference.
 
-The STM32F407, MPU6050 and DS3231 are on ready boards here, while their datasheets are of the chips. I have used the datasheets only for the things which are inside the chip, like the timers, registers and accuracy. These are the same on every board. The crystal of the STM32F407 is outside the chip, so its accuracy is not taken from the datasheet but checked using the DS3231. The crystal of the DS3231 is inside the chip itself, so its accuracy is valid on any board.
+The STM32F407, MPU6500 and DS3231 are on ready boards here, while their datasheets are of the chips. I have used the datasheets only for the things which are inside the chip, like the timers, registers and accuracy. These are the same on every board. The crystal of the STM32F407 is outside the chip, so its accuracy is not taken from the datasheet but checked using the DS3231. The crystal of the DS3231 is inside the chip itself, so its accuracy is valid on any board.
 
-The MPU6050 has two separate documents. The product specification has the electrical details, clock and interface. The register map has the registers and the filter settings.
+The MPU6500 has two separate documents. The product specification has the electrical details, clock and interface. The register map has the registers and the filter settings.
 
 Datasheets and manuals:
 
-1. <a id="ref-1"></a>[ESP32-WROOM-32 datasheet v3.8, Espressif](https://documentation.espressif.com/esp32-wroom-32_datasheet_en.html): title page (not recommended for new designs), section 7, Figure 5, p. 34 (crystal), section 5.2, Table 13, p. 26 (supply current)
+1. <a id="ref-1"></a>[ESP32-WROOM-32 datasheet v3.8, Espressif](https://documentation.espressif.com/esp32-wroom-32_datasheet_en.html): section 7, Figure 5, p. 34 (crystal), section 5.2, Table 13, p. 26 (supply current)
 2. <a id="ref-2"></a>[ESP32 datasheet v5.3, Espressif](https://documentation.espressif.com/esp32_datasheet_en.pdf): section 4.1.1, p. 26 (cores), section 4.4.1, p. 31 (timers)
-3. <a id="ref-3"></a>[MPU6050 product specification, Rev 3.4, TDK InvenSense](https://product.tdk.com/system/files/dam/doc/product/sensor/mortion-inertial/imu/data_sheet/mpu-6000-datasheet1.pdf): section 3.1, p. 7 and 8 (only I2C on MPU6050), section 6.6, p. 17 (accuracy of its clock), section 9.5, p. 37 (use of CS in SPI)
-4. <a id="ref-4"></a>[MPU6050 register map, Rev 4.0, InvenSense](https://cdn.sparkfun.com/datasheets/Sensors/Accelerometers/RM-MPU-6000A.pdf): section 2, p. 5 (SPI speed of MPU6000), section 4.3, p. 13 (low pass filter and 1 kHz rate), section 4.18, p. 30 (accelerometer and burst read), section 4.19, p. 31 (temperature), section 4.20, p. 32 (gyroscope)
-5. <a id="ref-5"></a>[MPU6050 product page, TDK](https://product.tdk.com/en/search/sensor/mortion-inertial/imu/info?part_no=MPU-6050): Product Status, Recommended Alternate Part No.
+3. <a id="ref-3"></a>[MPU6500 product specification, Rev 1.1, TDK InvenSense](https://product.tdk.com/system/files/dam/doc/product/sensor/mortion-inertial/imu/data_sheet/mpu-6500-datasheet2.pdf): section 3.3.2, Table 4, p. 13 (accuracy of its clock), section 3.3.3, Table 5, p. 14 (speed of I2C and SPI), section 6.5, p. 34 (use of CS in SPI)
+4. <a id="ref-4"></a>[MPU6500 register map, Rev 2.1, InvenSense](https://catalog.tinytronics.nl/product_files/001439_MPU-6500-Register-Map2%20%281%29.pdf): section 4.4, p. 12 (1 kHz rate), section 4.5, p. 14 and section 4.8, p. 15 (low pass filters), section 4.22, p. 31 (accelerometer), section 4.23, p. 33 (temperature), section 4.24, p. 33 (gyroscope). The use of a burst read is explained only in the [MPU6050 register map](https://cdn.sparkfun.com/datasheets/Sensors/Accelerometers/RM-MPU-6000A.pdf), section 4.18, p. 30
+5. <a id="ref-5"></a>TDK product pages of the [MPU6500](https://product.tdk.com/en/search/sensor/mortion-inertial/imu/info?part_no=MPU-6500) (Product Status) and the [MPU6050](https://product.tdk.com/en/search/sensor/mortion-inertial/imu/info?part_no=MPU-6050) (Product Status, Recommended Alternate Part No.)
 6. <a id="ref-6"></a>[STM32F407 datasheet, Rev 12, STMicroelectronics](https://www.st.com/resource/en/datasheet/stm32f407vg.pdf): Table 4, p. 33 (timers)
 7. <a id="ref-7"></a>[STM32F407 reference manual (RM0090), Rev 23, STMicroelectronics](https://www.st.com/resource/en/reference_manual/rm0090-stm32f405415-stm32f407417-stm32f427437-and-stm32f429439-advanced-armbased-32bit-mcus-stmicroelectronics.pdf): section 18.3.5, p. 604 (input capture), section 18.3.6, p. 605 (measuring how long a pin stays high)
 8. <a id="ref-8"></a>[DS3231 datasheet, Rev 10, Analog Devices](https://www.analog.com/media/en/technical-documentation/data-sheets/ds3231.pdf): p. 1 and p. 3 (accuracy), p. 13 (1 pulse every second)

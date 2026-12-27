@@ -50,7 +50,7 @@ static void IRAM_ATTR sampling_task(void *arg)
     while (1) {
         uint32_t wake_ups = ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
         if (!logging || paused) {
-            continue;   /* AWS is not connected yet */
+            continue;   /* AWS is not connected yet, or an update is running */
         }
         reading.serial += wake_ups;
 

@@ -7,7 +7,7 @@
 typedef struct __attribute__((packed, aligned(4))) {
     int64_t time_us;     /* Time since startup, in microseconds */
     uint32_t serial;     /* 1, 2, 3 ... */
-    int16_t value[7];    /* Accelerometer X Y Z, temperature, gyroscope X Y Z */
+    int16_t value[7];    /* Accelerometer X Y Z, gyroscope X Y Z, temperature */
     uint16_t missed;     /* 1 if the IMU did not reply */
 } reading_t;
 

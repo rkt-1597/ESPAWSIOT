@@ -45,13 +45,12 @@
       document.getElementById("state").innerHTML = state;
       document.getElementById("time").innerHTML = time;
       document.getElementById("list").innerHTML = list.join("");
+      document.getElementById("update").innerHTML = parts.slice(3).join(" ");   // Result of the update
+      document.getElementById("to11").disabled = (parts[0] == "1.1");           // Grey if it is already 1.1
     };
 
     ws.onclose = function () {
       document.getElementById("state").innerHTML = "Disconnected, refresh the page";
-    
-      document.getElementById("update").innerHTML = parts.slice(3).join(" ");   // Result of the update
-      document.getElementById("to11").disabled = (parts[0] == "1.1");           // Grey if it is already 1.1
     };
   </script>
 </body>

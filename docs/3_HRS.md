@@ -38,7 +38,7 @@ One reading takes 28 bytes in the queue:
 
 | Part of the reading | Bytes | From where |
 |---|---|---|
-| 7 values of 2 bytes each (accelerometer X, Y, Z, temperature, gyroscope X, Y, Z) | 14 | MPU6050 register map [[2]](#ref-2) |
+| 7 values of 2 bytes each (accelerometer X, Y, Z, temperature, gyroscope X, Y, Z) | 14 | MPU6500 register map [[2]](#ref-2) |
 | Timestamp | 8 | Added by my software |
 | Serial number | 4 | Added by my software |
 | Status (whether the IMU replied or not) | 2 | Added by my software |
@@ -74,10 +74,10 @@ The datasheet asks for a supply of at least 0.5 A for this module [[6]](#ref-6).
 
 The section or page used is given with each reference.
 
-The STM32F407, MPU6050 and DS3231 are on ready boards here, while these datasheets are of the chips. I have used the datasheets only for the things which are inside the chip, like the timers, registers and accuracy. These are the same on every board. The crystal of the STM32F407 is outside the chip, so its accuracy is not taken from the datasheet. The crystal of the DS3231 is inside the chip itself, so its accuracy is valid on any board.
+The STM32F407, MPU6500 and DS3231 are on ready boards here, while these datasheets are of the chips. I have used the datasheets only for the things which are inside the chip, like the timers, registers and accuracy. These are the same on every board. The crystal of the STM32F407 is outside the chip, so its accuracy is not taken from the datasheet. The crystal of the DS3231 is inside the chip itself, so its accuracy is valid on any board.
 
 1. <a id="ref-1"></a>[Partition tables, ESP-IDF v6.1.1](https://github.com/espressif/esp-idf/tree/v6.1.1/components/partition_table): files with names starting with `partitions_two_ota`
-2. <a id="ref-2"></a>[MPU6050 register map, Rev 4.0, InvenSense](https://cdn.sparkfun.com/datasheets/Sensors/Accelerometers/RM-MPU-6000A.pdf): section 4.18, p. 30 (accelerometer), section 4.19, p. 31 (temperature), section 4.20, p. 32 (gyroscope)
+2. <a id="ref-2"></a>[MPU6500 register map, Rev 2.1, InvenSense](https://catalog.tinytronics.nl/product_files/001439_MPU-6500-Register-Map2%20%281%29.pdf): section 4.22, p. 31 (accelerometer), section 4.23, p. 33 (temperature), section 4.24, p. 33 (gyroscope)
 3. <a id="ref-3"></a>[STM32F407 reference manual (RM0090), Rev 23, STMicroelectronics](https://www.st.com/resource/en/reference_manual/rm0090-stm32f405415-stm32f407417-stm32f427437-and-stm32f429439-advanced-armbased-32bit-mcus-stmicroelectronics.pdf): section 18.3.5, p. 604 (input capture)
 4. <a id="ref-4"></a>[STM32F407 datasheet, Rev 12, STMicroelectronics](https://www.st.com/resource/en/datasheet/stm32f407vg.pdf): Table 4, p. 33 (timers)
 5. <a id="ref-5"></a>[DS3231 datasheet, Rev 10, Analog Devices](https://www.analog.com/media/en/technical-documentation/data-sheets/ds3231.pdf): p. 1 and p. 3 (accuracy), p. 9 (SQW pin)

@@ -17,7 +17,7 @@ Some things were left open in the assignment. This is what I selected for them:
 
 | What was open | My choice | Reason |
 |---|---|---|
-| 6-axis IMU | MPU6050 | It can give 1000 readings per second, so 500 Hz is possible. I have used it before, and I could get it within the given time |
+| 6-axis IMU | MPU6500, on a board which was sold as an MPU6050 | It can give 1000 readings per second, so 500 Hz is possible. I have used the MPU6050 before, and I could get this board within the given time |
 | Bluetooth or Wi-Fi | Wi-Fi, with a web page opened on the phone | Wi-Fi is already needed for AWS. No app has to be installed on the phone, and the same page can be used for the OTA update |
 | AWS instance | AWS IoT Core | It already provides an MQTT broker, so there is no need to set up a separate server on EC2 |
 | Allowed error in the timing | Given in the SRS, with the reason for each | No clock is perfectly accurate, so a limit is needed to say whether a test has passed |

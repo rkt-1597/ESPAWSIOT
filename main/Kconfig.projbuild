@@ -1,4 +1,4 @@
-menu "Stage-7 Configuration"
+menu "Stage-8 Configuration"
 
     config BLINK_GPIO
         int "Blink GPIO number"

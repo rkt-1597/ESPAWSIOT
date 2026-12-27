@@ -9,3 +9,6 @@ certs/
 stm32_checker/Debug/
 stm32_checker/Release/
 stm32_checker/*.launch
+
+readings.csv
+readings.png

@@ -68,7 +68,7 @@ Every reading is put in a queue, and the sending task takes it out from there. T
 
 If the network stops, nothing goes out and the queue starts filling. It takes 5 seconds to get full. When the network comes back, all the waiting readings are sent and the queue is empty again.
 
-So the 5 seconds are not for the whole 10 minutes. They are for one stoppage at a time. A reading is lost only if the network stops for more than 5 seconds at a stretch.
+So the 5 seconds are not for the whole 10 minutes. They are for one stoppage at a time. A reading is removed only if the network stops for more than 5 seconds at a stretch.
 
 ### SRS-3: Within 1 second
 
@@ -79,7 +79,7 @@ The IMU readings are not sent one by one. 50 readings are sent together in one m
 
 After this, the message goes over Wi-Fi and the internet to AWS. This time is different for every message and it is not in my control. So I have left the remaining 0.9 second for it.
 
-To measure this delay, the ESP32 notes the time when a reading is taken, and the time when AWS confirms that it has received the message. Both the times are from the same clock, so they can be compared directly. The confirmation also takes some time to come back, so the actual delay is less than the measured one.
+To check this, my laptop receives the messages from AWS and notes when each one comes. The clocks of the laptop and the ESP32 are different, so I have to find the difference between them first. The ESP32 sends its own time to the web page at every LED change. It comes directly over the local Wi-Fi within a few ms, so the laptop also uses this to find the difference. The result also has the time from AWS to my laptop, so the actual time to reach AWS is less than this.
 
 ### SRS-4: ± 0.1 ms in v1.0 and ± 0.5 ms in v1.1
 

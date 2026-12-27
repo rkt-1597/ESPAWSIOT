@@ -54,6 +54,8 @@ TIM_HandleTypeDef htim5;
 
 /* USER CODE BEGIN PV */
 volatile signal_t sample, led, second;
+volatile uint32_t high_min = 0;  /* smallest and largest time for which the sample pin stays high */
+volatile uint32_t high_max = 0;
 volatile uint32_t running = 0;   /* becomes 1 at the first tick of the DS3231 */
 volatile uint32_t done = 0;      /* becomes 1 after 600 ticks */
 /* USER CODE END PV */
@@ -105,6 +107,15 @@ void HAL_TIM_IC_CaptureCallback(TIM_HandleTypeDef *htim)
         }
     } else if (htim->Channel == HAL_TIM_ACTIVE_CHANNEL_2 && running) {   /* sample pin */
         add_change(&sample, HAL_TIM_ReadCapturedValue(htim, TIM_CHANNEL_2));
+    } else if (htim->Channel == HAL_TIM_ACTIVE_CHANNEL_1 && sample.started) {   /* sample pin goes low */
+        uint32_t high = HAL_TIM_ReadCapturedValue(htim, TIM_CHANNEL_1) - sample.last;
+
+        if (high_min == 0 || high < high_min) {
+            high_min = high;
+        }
+        if (high > high_max) {
+            high_max = high;
+        }
     } else if (htim->Channel == HAL_TIM_ACTIVE_CHANNEL_3 && running) {   /* LED pin */
         add_change(&led, HAL_TIM_ReadCapturedValue(htim, TIM_CHANNEL_3));
     }
@@ -153,6 +164,7 @@ int main(void)
 
   HAL_TIM_PWM_Start(&htim4, TIM_CHANNEL_1);     /* known 2 ms signal on PB6 */
   HAL_TIM_IC_Start_IT(&htim5, TIM_CHANNEL_2);   /* sample pin */
+  HAL_TIM_IC_Start_IT(&htim5, TIM_CHANNEL_1);   /* sample pin going low */
   HAL_TIM_IC_Start_IT(&htim5, TIM_CHANNEL_3);   /* LED pin */
   HAL_TIM_IC_Start_IT(&htim5, TIM_CHANNEL_4);   /* DS3231 */
   /* USER CODE END 2 */
@@ -350,6 +362,14 @@ static void MX_TIM5_Init(void)
     Error_Handler();
   }
   /* USER CODE BEGIN TIM5_Init 2 */
+
+  /* Channel 1 also looks at PA1, i.e. the input of channel 2. It saves the time when the sample pin goes low */
+  sConfigIC.ICPolarity = TIM_INPUTCHANNELPOLARITY_FALLING;
+  sConfigIC.ICSelection = TIM_ICSELECTION_INDIRECTTI;
+  if (HAL_TIM_IC_ConfigChannel(&htim5, &sConfigIC, TIM_CHANNEL_1) != HAL_OK)
+  {
+    Error_Handler();
+  }
 
   /* USER CODE END TIM5_Init 2 */
 

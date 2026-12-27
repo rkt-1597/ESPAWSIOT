@@ -1,0 +1,21 @@
+# Settings which are different from the default ones of ESP-IDF v6.1.1.
+# The Wi-Fi, AWS and download link are private, so they are entered in menuconfig.
+
+# Stage 3: timing work on core 1, network work on core 0
+CONFIG_ESP_MAIN_TASK_AFFINITY_CPU1=y
+CONFIG_GPTIMER_ISR_CACHE_SAFE=y
+CONFIG_GPIO_CTRL_FUNC_IN_IRAM=y
+CONFIG_LWIP_TCPIP_TASK_AFFINITY_CPU0=y
+CONFIG_MQTT_TASK_CORE_SELECTION_ENABLED=y
+CONFIG_MQTT_USE_CORE_0=y
+
+# Stage 5: less delay in taking a reading
+CONFIG_FREERTOS_IN_IRAM=y
+CONFIG_FREERTOS_HZ=1000
+
+# Stage 6: web page
+CONFIG_HTTPD_WS_SUPPORT=y
+
+# Stages 6 and 7: two copies of the firmware
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_PARTITION_TABLE_TWO_OTA_LARGE=y

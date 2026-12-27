@@ -7,6 +7,12 @@
 
 static const char *TAG = "imu_component";
 
+/* After a failed reading, the next readings are marked as missed without trying the IMU.
+   Otherwise every reading takes around 0.3 seconds, since the I2C library tries 4 times. */
+#define SKIP_AFTER_FAILURE  500      /* 500 readings = 1 second */
+
+static int skip = 0;
+
 static mpu6050_dev_t dev;
 
 esp_err_t imu_init(void)
@@ -45,10 +51,17 @@ esp_err_t imu_init(void)
 
 esp_err_t imu_read(int16_t value[7])
 {
+    /* The IMU did not reply some time ago, so do not try it now */
+    if (skip > 0) {
+        skip--;
+        return ESP_FAIL;
+    }
+
     /* All the 14 bytes are read in one transfer (burst read) */
     uint8_t b[14];
     esp_err_t res = i2c_dev_read_reg(&dev.i2c_dev, 0x3B, b, sizeof(b));
     if (res != ESP_OK) {
+        skip = SKIP_AFTER_FAILURE;
         return res;
     }
 

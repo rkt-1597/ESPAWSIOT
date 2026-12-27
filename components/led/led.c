@@ -62,7 +62,7 @@ void led_init(void)
     };
     ESP_ERROR_CHECK(gptimer_new_timer(&timer_config, &led_timer));
 
-    // rehister callback for every timer interrupt
+    // Register the callback for every timer interrupt
     gptimer_event_callbacks_t cbs = {
         .on_alarm = led_timer_cb,
     };
@@ -70,7 +70,7 @@ void led_init(void)
 
     gptimer_alarm_config_t alarm_config = {
         .reload_count = 0,
-        .alarm_count = LED_INTERVAL_US, // period = 1s
+        .alarm_count = LED_INTERVAL_US, // 100 ms or 500 ms
         .flags.auto_reload_on_alarm = true,
     };
     ESP_ERROR_CHECK(gptimer_set_alarm_action(led_timer, &alarm_config));

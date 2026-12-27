@@ -8,10 +8,10 @@ The project is built in stages. Each stage adds only one new part to the previou
 | 2 | Wi-Fi, and a test message sent to AWS every second over MQTT | The message is seen on the AWS console while the LED is blinking | Completed |
 | 3 | Two hardware timers: one for the sample pin (2 ms) and one for the LED (100 ms). Made-up readings go through the queue to AWS | 10 messages per second reach AWS, and no serial number is missing | Completed |
 | 4 | STM32F407 and DS3231 to measure the timing | It shows gaps of 2 ms and 100 ms | Completed |
-| 5 | MPU6050 in place of the made-up readings | When the IMU is kept flat, Z shows around 1 g | Completed |
+| 5 | IMU in place of the made-up readings | When the IMU is kept flat, Z shows around 1 g | Completed |
 | 6 | Web page with the state of the LED | The LED state is seen on the phone | Completed |
 | 7 | OTA update from AWS | The LED changes from 5 Hz to 1 Hz. With a wrong download link, the web page shows an error | Completed |
-| 8 | Everything together, i.e. all that is asked in the assignment | All the tests in the Test Report are done | Pending |
+| 8 | Everything together, i.e. all that is asked in the assignment | All the tests in the Test Report are done | Completed. T7 and T10 are partly passed |
 
 The order is decided for these reasons:
 
@@ -54,7 +54,7 @@ This code uses vTaskDelay(), so its timing is not precise. It is replaced by a h
 
 This stage sends a test message to AWS every second, while the LED is blinking.
 
-**Checking AWS separately**
+**<ins>Checking AWS separately</ins>**
 
 AWS and MQTT were new to me. So I first checked them with the `ssl_mutual_auth` example of [ESP-MQTT](https://components.espressif.com/components/espressif/mqtt), before adding anything to the project. I selected this example because AWS checks the certificate of the ESP32 also, and the example supports that.
 
@@ -122,7 +122,7 @@ idf.py -p /dev/ttyUSB0 flash monitor
 
 The certificates, private key and Wi-Fi password are not in this repository. They are present inside the built firmware, so the `.bin` file is also not added.
 
-**Result**
+**<ins>Result</ins>**
 
 - The messages `{"test": 1}`, `{"test": 2}` and so on are seen on AWS every second, while the LED is blinking.
 
@@ -218,7 +218,7 @@ $$\text{lost} = \text{last serial number} - \text{readings sent} - \text{reading
 `lost_readings()` calculates this for every message, and both the counts are sent to AWS along with the readings:
 
 - **`removed`:** It increases only when the network is down or too slow for more than 5 seconds, for example when Wi-Fi goes on and off. Till then, the queue has space (2500 / 500 = 5 seconds), so nothing has to be removed. The timing part does not cause it.
-- **`lost`:** It should always be 0. If it is not, there is a mistake in the code.
+- **`lost`:** It should always be 0. If it is not, there is a mistake in the code. In stage 8, I found two more reasons, i.e. when the IMU does not reply (T11), and when a reading is delayed while the Wi-Fi goes off and on (T10).
 
 **<ins>Size of the queue</ins>**
 
@@ -253,7 +253,7 @@ In stage 2, I used `enqueue()` since `publish()` can block, and the LED was in t
 
 $$\text{maximum speed} = \frac{5760\ \text{bytes}}{0.2\ \text{s}} = 28{,}800\ \text{bytes per second}$$
 
-Now 10 messages take around 17,000 bytes per second. With the actual IMU values, the messages will be bigger and can come close to this maximum. So I increased the buffer to 17280 bytes, i.e. 3 times.
+Now 10 messages take around 17,000 bytes per second. With the actual IMU values, the messages will be bigger and can come close to this maximum. So I increased the buffer to 17280 bytes, i.e. 3 times. In stage 8, I found that this uses too much memory, so the final value is 5760 bytes.
 
 After these changes, the count increased only when the internet itself stopped.
 
@@ -267,12 +267,12 @@ The timers are on core 1, and the network work is on core 0. An interrupt runs o
 | ESP-Driver:GPTimer Configurations | Allow GPTimer ISR to execute when cache is disabled | On |
 | ESP-Driver:GPIO Configurations | Place GPIO control functions into IRAM | On |
 | LWIP | TCP/IP task affinity | CPU0 |
-| LWIP, TCP | Default send buffer size | 17280 |
+| LWIP, TCP | Default send buffer size | 17280 (5760 in the final one) |
 | ESP-MQTT Configurations | Enable MQTT task core selection | On, with Core 0 |
 
 The timer code is based on the [gptimer example of ESP-IDF](https://github.com/espressif/esp-idf/tree/v6.1.1/examples/peripherals/timer_group/gptimer).
 
-**Steps to build and flash**
+**<ins>Steps to build and flash</ins>**
 
 1. Open a terminal in which ESP-IDF v6.1.1 is activated.
 2. Go to the code of this stage using `git checkout stage-3`.
@@ -293,7 +293,7 @@ idf.py -p /dev/ttyUSB0 flash monitor
 
 7. In the MQTT test client of AWS, subscribe to `esp32-asgn/imu`.
 
-**Result**
+**<ins>Result</ins>**
 
 - Around 10 messages reach AWS every second, with 50 readings in each.
 - In a run of around 9 minutes, 284,140 readings were taken. `lost` was 0, and the count of removed readings did not increase after connecting.
@@ -556,7 +556,7 @@ In stage 4, the time between two readings was off by up to around 75 µs, while 
 | `ulTaskNotifyTake()` | Waiting for the timer interrupt | "Place FreeRTOS functions in IRAM" in menuconfig |
 | `xQueueSend()`, `xQueueReceive()` | Reading queue | Same setting |
 
-`vTaskNotifyGiveFromISR()`, which wakes up the sampling task from the interrupt, was already in RAM. The effect of this change will be measured in stage 8, using the STM32F407.
+`vTaskNotifyGiveFromISR()`, which wakes up the sampling task from the interrupt, was already in RAM. After this, the STM32F407 measured gaps of 1.985 to 2.015 ms in stage 8 (T5), i.e. off by up to 15 µs in place of 75 µs.
 
 **<ins>Settings</ins>**
 
@@ -685,7 +685,7 @@ idf.py -p /dev/ttyUSB0 flash monitor
 |---|---|
 | <img src="images/stage6_led_on_status.jpeg" width="250"> | <img src="images/stage6_led_off_status.jpeg" width="250"> |
 
-- ON and OFF come alternately, and the gap between two changes is 0.1000 s, i.e. 5 Hz. This is as per the clock of the ESP32 itself, so it will also be measured using the STM32F407 in stage 8.
+- ON and OFF come alternately, and the gap between two changes is 0.1 s, i.e. 5 Hz. These times are from the clock of the ESP32, which is off by only around 5 ppm, as measured in [stage 4](#stage-4-measuring-the-timing-using-stm32f407).
 
 **<ins>References</ins>**
 
@@ -800,7 +800,7 @@ idf.py -p /dev/ttyUSB0 flash monitor
 
 **<ins>Result</ins>**
 
-After the update, the web page shows firmware 1.1, and the gap between two changes of the LED is 0.5000 s in place of 0.1000 s:
+After the update, the web page shows firmware 1.1, and the gap between two changes of the LED is 0.5 s in place of 0.1 s:
 
 | Before the update | After the update |
 |---|---|
@@ -810,3 +810,239 @@ After the update, the web page shows firmware 1.1, and the gap between two chang
 
 - [advanced_https_ota](https://github.com/espressif/esp-idf/blob/v6.1.1/examples/system/ota/advanced_https_ota/main/advanced_https_ota_example.c#L291-L343), example of ESP-IDF v6.1.1
 - [Sharing objects with presigned URLs](https://docs.aws.amazon.com/AmazonS3/latest/userguide/ShareObjectPreSignedURL.html), AWS
+
+## Post submission: Stage 7 again
+
+The code which I submitted is in the `main` branch, and I have not changed it. The changes given here were made after the submission, while doing the tests of stage 8. They are only in the `after-submission` branch.
+
+**<ins>What I found, and what I changed</ins>**
+
+| What I found | Reason | What I did |
+|---|---|---|
+| When the update failed, the reason was seen in the log but not on the web page. The Update button was also not greyed out in firmware 1.1 | The two lines for this in `page.html` were in `onclose` in place of `onmessage`, so they were not running when a message came | Moved both of them to `onmessage` |
+| In my submitted build, three settings were not as given in stages 3 and 5: FreeRTOS functions in IRAM, tick rate and send buffer | `sdkconfig` is not in git, so I did not notice it | Corrected the first two. Kept the send buffer at 5760 bytes, since 17280 used up the memory when the page was open on two phones. Added `sdkconfig.defaults`, so that the settings are also in git |
+| Some lines in the other documents did not match the code: the chip of the IMU, the delay to AWS, the OTA link and the details on the web page | I wrote them while planning, and did not update them later | Corrected them |
+| The two images in the result of stage 7 were missing | I had not added them before submitting | Added them |
+
+So the submitted firmware updates the LED from 5 Hz to 1 Hz correctly, but it does not show the reason of a failed update on the page.
+
+**<ins>Update to firmware 1.1</ins>**
+
+| Before | During the update | Update is over | After the restart |
+|---|---|---|---|
+| <img src="images/stage8_t9_before.jpeg" width="180"> | <img src="images/stage8_t9_updating.jpeg" width="180"> | <img src="images/stage8_t9_update_done.jpeg" width="180"> | <img src="images/stage8_t9_after.jpeg" width="180"> |
+
+- During the update, the gaps are still 0.1 s, so the LED does not stop.
+- After the update, the gaps are 0.5 s, and the button is greyed out.
+
+**<ins>Update with a wrong link</ins>**
+
+I renamed the file on S3, so that the link does not work:
+
+![Log of the failed update](images/stage8_t13_wrong_link_log.png)
+
+The log and the web page show the reason, i.e. `Update failed: file not available`. The ESP32 continues with firmware 1.0, and starts sending the readings again. `lost` is still 0.
+
+## Stage 8: Testing everything together
+
+In this stage, all the parts run together, and the tests given in the Test Report are done. The code is in the `after-submission` branch.
+
+**<ins>Settings and scripts</ins>**
+
+- `sdkconfig.defaults` has all the settings given in the earlier stages. So only the Wi-Fi name, password, AWS domain name and download link have to be entered in menuconfig. For firmware 1.1, the version and the LED time also have to be changed, as given in stage 7.
+- `tools/check_data.py` runs on my laptop. It receives the readings from AWS and saves them in a CSV file. It also receives the LED changes from the ESP32, in the same way as the web page. For this, the laptop has to be on the same Wi-Fi as the ESP32.
+- `tools/analyse_data.py` checks this file. It gives the missing serial numbers, the gaps and the time taken by the readings, and makes a graph.
+- Both need the Python packages `paho-mqtt`, `websockets` and `matplotlib`. The three AWS files should be in `tools/certs/`, with the same names as in the code of the ESP32. This folder is not in git.
+- For the tests, I allowed one more client named `laptop-checker` in the policy on AWS, so that the laptop can also receive the readings.
+
+These are the commands for a run of 10 minutes:
+
+```
+python tools/check_data.py <AWS domain name> 600 <IP address of the ESP32>
+python tools/analyse_data.py readings.csv
+```
+
+**<ins>T1: Self check of the STM32F407</ins>**
+
+[Done in stage 4](#stage-4-measuring-the-timing-using-stm32f407). All the 300,015 gaps were exactly 168,000 ticks, i.e. 2 ms ([image](images/stage4_self_check.jpeg)).
+
+**<ins>T2: Checking the clock of the STM32F407</ins>**
+
+[Done in stage 4](#stage-4-measuring-the-timing-using-stm32f407). It is fast by around 54 ppm, and this is removed from the results.
+
+**<ins>T3: IMU kept flat</ins>**
+
+I kept the IMU flat on the table for 20 seconds, without moving it. This is the average of 10,050 readings:
+
+| | X | Y | Z | Expected |
+|---|---|---|---|---|
+| Accelerometer | 1,797 LSB = 0.11 g | -147 LSB = -0.01 g | 18,299 LSB = 1.12 g | 0, 0 and 1 g |
+| Gyroscope | -113 LSB = -0.9 °/s | 416 LSB = 3.2 °/s | -174 LSB = -1.3 °/s | 0 on all three |
+
+- Z has the same bias of around 0.1 g which I found in [stage 5](#stage-5-reading-the-imu).
+- X is 0.11 g in place of 0. It can be a bias, or the board was tilted by around 6 degrees. I have not checked which one it is.
+- The gyroscope can show up to ±5 °/s even when it is not moving ([product specification](https://product.tdk.com/system/files/dam/doc/product/sensor/mortion-inertial/imu/data_sheet/mpu-6500-datasheet2.pdf), section 3.1, Table 1, p. 9), so these values are normal.
+
+**<ins>T4, T5 and T6: Timing measured using the STM32F407</ins>**
+
+The IMU, LED, AWS and web page were all running, and the web page was open on the phone. The connections are the same as in [stage 4](#stage-4-measuring-the-timing-using-stm32f407). This is the result of 10 minutes:
+
+![Result of 10 minutes on the STM32F407](images/stage8_t4_t5_t6_result.png)
+
+The values are in ticks of TIM5. The 600 pulses of the DS3231 took 50,402,728,812 ticks, so 1 ms is 84,004.55 ticks. For example, the largest gap between two readings is:
+
+$$\frac{169{,}263\ \text{ticks}}{84{,}004.55\ \text{ticks/ms}} = 2.015\ \text{ms}$$
+
+| Test | What is measured | Smallest | Largest | Average | Limit |
+|---|---|---|---|---|---|
+| T4 | Time of one IMU reading | 0.602 ms | 0.660 ms | | Less than 1 ms |
+| T5 | Gap between two readings | 1.985 ms | 2.015 ms | 2.00001 ms | 1.9 to 2.1 ms |
+| T6 | Gap between two LED changes | 99.9997 ms | 100.0014 ms | 100.0005 ms | 99.9 to 100.1 ms |
+
+| Test | | Expected | Result | Limit |
+|---|---|---|---|---|
+| T5 | Number of readings | 300,000 | 299,998 | 299,970 to 300,030 |
+
+- All the results are within the limits.
+- Both the averages are slow by around 5 ppm, the same as in stage 4. This is 1.5 readings in 300,000, so the count of 299,998 is as expected.
+- **T4:** I added channel 1 of TIM5 in the code of the STM32F407. It saves the time when the sample pin goes low, so `high_min` and `high_max` show how long the pin stays high.
+- The calculated time was 0.39 ms, and it is actually up to 0.66 ms. The calculation has only the bits on the I2C wires. The sample pin is high till `imu_read()` is over, so the measured time also has the time taken by the I2C library and the driver.
+
+**<ins>T7: Data received on AWS</ins>**
+
+I ran `check_data.py` for 10 minutes on the same firmware, in a separate run:
+
+![Graph of 10 minutes](images/stage8_t7_graph.png)
+
+| | Result |
+|---|---|
+| Readings received | 300,000 |
+| Serial numbers missing | 0 |
+| Gap between two readings, as per their timestamps | 1.986 to 2.014 ms |
+| Readings received within 1 second | 299,415, i.e. 99.8% |
+| Readings which took more than 1 second | 585, i.e. 0.2% |
+| Slowest reading | 30.2 s |
+
+- The gaps are almost the same as those measured by the STM32F407 in T5, so the timestamps of the ESP32 are correct.
+- **The limit of 1 second is not met for 585 readings.** None of them is missing, but they came late. In the CSV file, all of them are in 14 messages out of 6,000:
+
+| Messages | Slowest reading in them | Most probable reason |
+|---|---|---|
+| 1 | 30.2 s | AWS sent this message again to my laptop |
+| 9, one after another | 1.1 to 1.9 s | The network was slow for around 2 s, since all of them came together |
+| 4, at different times | 1.03 to 1.05 s | The network was slow for a short time |
+
+- The messages just before and after the one of 30.2 s came in around 0.2 s, so the network was working at that time. With QoS 1, a message is sent again if there is no reply from the receiver ([MQTT, AWS IoT Core](https://docs.aws.amazon.com/iot/latest/developerguide/mqtt.html), section "MQTT Quality of Service (QoS) options"). The ESP32 does this after around 1 s ([`mqtt_client.h`, line 353](https://github.com/espressif/esp-mqtt/blob/v1.2.0/include/mqtt_client.h#L353)), and not after 30 s. So it should be AWS which sent it again. I have not confirmed this.
+- The time given here is till my laptop, and not only till AWS. So this test does not show how many readings were late in reaching AWS.
+
+**<ins>T8: LED changes on the web page</ins>**
+
+The web page shows only the last 10 changes, so I counted them in the 10 minutes of T7 using `check_data.py`. It uses the same WebSocket connection as the web page.
+
+| | Expected | Result |
+|---|---|---|
+| Changes in 600 seconds | 6,000 | 6,001 |
+| Gap between two changes, as per the time sent by the ESP32 | 100 ms | 99.997 to 100.003 ms |
+
+- The largest gap is 100.003 ms. If a change was missed, there would be a gap of 200 ms, so no change was missed.
+- There is 1 extra change since the script starts receiving the LED changes slightly before it starts counting the time.
+
+**<ins>T9: OTA update to 1 Hz</ins>**
+
+[Done in stage 7](#stage-7-ota-update-from-aws), before the submission. I repeated it after correcting the web page ([Post submission](#post-submission-stage-7-again)). Both the times, the web page showed firmware 1.1 after the update, and the gap between two changes of the LED was 0.5 s in place of 0.1 s. The LED did not stop during the update.
+
+Images of the phone: [before](images/stage8_t9_before.jpeg), [during the update](images/stage8_t9_updating.jpeg), [update is over](images/stage8_t9_update_done.jpeg), [after the restart](images/stage8_t9_after.jpeg).
+
+Then I measured firmware 1.1 using the STM32F407, for around 2 minutes:
+
+![Result of 1 Hz on the STM32F407](images/stage8_t9_1hz_stm32.png)
+
+| | Expected | Smallest | Largest | Average | Limit |
+|---|---|---|---|---|---|
+| Gap between two LED changes | 500 ms | 500.002 ms | 500.003 ms | 500.003 ms | 499.5 to 500.5 ms |
+| Gap between two readings | 2 ms | 1.986 ms | 2.014 ms | | 1.9 to 2.1 ms |
+
+**<ins>T10: Wi-Fi switched off</ins>**
+
+I switched off the Wi-Fi of the ESP32 for some time, and switched it on again. This was done 4 times: 2 times for the gaps, and 2 times for the missing readings.
+
+*Gaps, using the STM32F407.* All the times in this table are in ms:
+
+| | Gap between readings | Longest time of one reading | Gap between LED changes |
+|---|---|---|---|
+| Run 1, Wi-Fi off for 15 s ([image](images/stage8_t10_run1.png)) | **1.591 to 2.409** | 0.958 | 99.9997 to 100.0014 |
+| Run 2, before switching it off ([image](images/stage8_t10_run2_wifi_on.png)) | 1.989 to 2.010 | 0.650 | 100.0001 to 100.0009 |
+| Run 2, after it was off for 10 s ([image](images/stage8_t10_run2_wifi_off.png)) | 1.924 to 2.075 | 0.683 | 99.9998 to 100.0013 |
+| Run 2, after it was connected again ([image](images/stage8_t10_run2_connected.png)) | 1.924 to 2.075 | **1.228** | 99.9998 to 100.0013 |
+| Limit | 1.9 to 2.1 | 1 | 99.9 to 100.1 |
+
+*Missing readings, using `check_data.py`.* My laptop was on another Wi-Fi, so it was connected to AWS all the time. Run 3 was done with a smaller version of this script:
+
+| | Run 3 | Run 4 |
+|---|---|---|
+| Serial numbers missing on AWS | 6,998 | 7,997 |
+| `removed` | 6,995 | 7,997 |
+| `lost` | 3 | 0 |
+
+This is the graph of run 4:
+
+![Readings on AWS when the Wi-Fi was off](images/stage8_t10_wifi_off.png)
+
+- **Every missing reading is counted,** either in `removed` or in `lost`.
+- **The readings continued when the Wi-Fi was off.** In run 4, the serial number increased by 7,998 between the last reading before the missing ones and the first one after them. At 2 ms each, this is 15.996 s, and their timestamps also differ by exactly 15.996 s.
+- **The LED was not affected.**
+- **The limit of the gap is not always met.** In run 1, at least one reading was around 0.4 ms late. In run 3, 3 readings were skipped, so the delay was more than 2 ms. In runs 2 and 4, the gaps were within the limit, but one reading of run 2 took more than 1 ms.
+
+*Why this may happen.* By default, the Wi-Fi driver saves its settings in the flash ([Wi-Fi NVS Flash, ESP-IDF](https://github.com/espressif/esp-idf/blob/v6.1.1/docs/en/api-guides/wifi-driver/overview.rst?plain=1#L1290-L1295)), so it may be writing to the flash when the connection changes. While the flash is being written, the tasks on both the cores stop, and only the interrupts which are kept in RAM continue ([Concurrency Constraints for Flash, ESP-IDF](https://docs.espressif.com/projects/esp-idf/en/v6.1/esp32/api-reference/peripherals/spi_flash/spi_flash_concurrency.html), section Cache Disabled). The readings are taken by a task, and the LED is toggled by an interrupt which is kept in RAM. So this would delay a reading but not the LED, which matches the result. I have not confirmed it. To check it, the Wi-Fi settings can be kept only in RAM using `esp_wifi_set_storage(WIFI_STORAGE_RAM)`, and this test can be repeated.
+
+**<ins>T11: IMU removed while running</ins>**
+
+I pulled out the SDA wire while the readings were being sent. The ESP32 did not restart, but it could take only 3 or 4 readings in one second:
+
+![Log without the SDA wire](images/stage8_t11_log_before_change.png)
+
+*Why this happens.* One failed call of `imu_read()` takes around 0.28 s, as per this log and the code of the libraries:
+
+1. SDA is not connected, so the transfer cannot be completed. The I2C hardware gives an interrupt, and ESP-IDF marks it as a timeout ([`i2c_master.c`, lines 801 to 803](https://github.com/espressif/esp-idf/blob/v6.1.1/components/esp_driver_i2c/i2c_master.c#L801-L803)).
+2. ESP-IDF resets the I2C hardware ([lines 549 to 555](https://github.com/espressif/esp-idf/blob/v6.1.1/components/esp_driver_i2c/i2c_master.c#L549-L555)) and returns an error ([line 726](https://github.com/espressif/esp-idf/blob/v6.1.1/components/esp_driver_i2c/i2c_master.c#L726)). In the log, this takes around 24 ms.
+3. The I2C library does not return this error immediately. It tries 4 times ([`i2cdev.c`, lines 60 and 61](https://github.com/esp-idf-lib/i2cdev/blob/v2.3.0/i2cdev.c#L60-L61)), and waits for 20, 40 and 80 ms in between ([lines 712 to 716](https://github.com/esp-idf-lib/i2cdev/blob/v2.3.0/i2cdev.c#L712-L716)).
+
+The readings which are due in this 0.28 s are not taken, i.e. 0.28 s / 2 ms = 140 readings.
+
+*What I changed.* After a failed call, `imu_read()` does not try the IMU for the next 500 readings, i.e. 1 second. There is no value for these readings, so each of them is sent as `---` on time ([seen on AWS](images/stage8_t11_aws_after_change.png)). Then the IMU is tried again.
+
+*Result.* I recorded 1 minute with each version, and removed the wire for some time in between:
+
+| Before the change | After the change |
+|---|---|
+| <img src="images/stage8_t11_before.png" width="420"> | <img src="images/stage8_t11_after.png" width="420"> |
+
+| While the wire was out | Before the change | After the change |
+|---|---|---|
+| Time | 34.0 s | 23.5 s |
+| Readings lost | 16,907, i.e. 497 per second | 3,254, i.e. 138 per second |
+| `---` received | 114, i.e. 3 per second | 8,517, i.e. 362 per second |
+| Slowest reading to reach the laptop | 14.6 s | 1.5 s |
+| Gap between two changes of the LED | 0.1 s | 0.1 s |
+
+- **Upper graph, after the change:** one failed call takes away around 140 readings, so a second with a full failed call shows 500 - 140 = 360. The first failed call took 1.2 s, so the graph falls more there. One try can wait for up to 1 s ([`i2cdev.c`, line 659](https://github.com/esp-idf-lib/i2cdev/blob/v2.3.0/i2cdev.c#L659)), so most probably one of the 4 tries waited for this long. The last fall, at around 45 s, came just after the wire was connected again.
+- **Lower graph, after the change:** after a failed call, the next reading is taken immediately, and the one after it comes at its usual time. So the gap between these two is less than 2 ms. The dot of 2.6 ms is from when the wire was connected again.
+- When the wire is connected again, the values come back by themselves, without a restart.
+- Some readings are still lost during a failed call. To avoid this, a failed call has to be over within 2 ms, i.e. without the 4 tries of the library. I have not done this.
+
+**<ins>T12: Starting without the IMU</ins>**
+
+The ESP32 tries 5 times, prints `IMU not found`, and the program stops. So no data is sent to AWS:
+
+![Log without the IMU](images/stage8_t12_no_imu.png)
+
+**<ins>T13: OTA update fails</ins>**
+
+I tried it with two links which do not work, once each:
+
+| Link | How | Reply from AWS |
+|---|---|---|
+| Expired | The link was more than 12 hours old | 403 |
+| File is not there | I changed the name of the file on S3, to simulate a wrong link ([log](images/stage8_t13_wrong_link_log.png)) | 404 |
+
+Both the times, the ESP32 continued with firmware 1.0 and started sending the readings again. With the expired link, the reason was not shown on the web page. After [correcting it](#post-submission-stage-7-again), the web page also shows `Update failed: file not available`.

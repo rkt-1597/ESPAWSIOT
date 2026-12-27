@@ -8,7 +8,7 @@
 #include "imu.h"
 #include "web_page.h"
 
-static const char *TAG = "stage-6-led-status-on-webpage";
+static const char *TAG = "stage-8-final-testing";
 
 void app_main(void)
 {
